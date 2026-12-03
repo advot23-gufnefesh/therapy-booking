@@ -279,3 +279,5 @@ table.t { width: 100%; border-collapse: collapse; font-size: 15px; }
 .pay-box { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--accent-soft); }
 .btn-pay { background: var(--accent); color: #fff; }
 .type-tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--brand-soft); color: var(--brand); font-weight: 600; }
+.hold-timer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 12px; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--warn-soft); color: var(--warn); font-size: 14px; font-weight: 600; }
+.hold-timer strong { font-size: 18px; }

@@ -16,6 +16,9 @@ export default function Home() {
   const now = useNow();
   const [profile, setProfile] = useState(null);
   const [bookings, setBookings] = useState(null);
+  const [toCancel, setToCancel] = useState(null);
+  const [cancelBusy, setCancelBusy] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   const loadBookings = useCallback(async () => {
     const { data } = await supabase.rpc("my_bookings");
@@ -33,13 +36,15 @@ export default function Home() {
   const past = useMemo(() => (bookings ?? []).filter((b) => new Date(b.ends_at) <= now), [bookings, now]);
   const next = upcoming[0];
 
-  const cancel = async (b) => {
-    if (!confirm(`לבטל את הפגישה ב${fmtWeekday(b.starts_at)} ${fmtDate(b.starts_at)} בשעה ${fmtTime(b.starts_at)}?`)) return;
-    const { error } = await supabase.rpc("cancel_booking", { p_booking_id: b.booking_id });
+  const doCancel = async () => {
+    setCancelBusy(true);
+    const { error } = await supabase.rpc("cancel_booking", { p_booking_id: toCancel.booking_id });
+    setCancelBusy(false); setToCancel(null);
     if (error) return notify(errText(error));
-    notify("הפגישה בוטלה");
-    loadBookings();
+    notify("הפגישה בוטלה. אפשר לקבוע מועד חדש.");
+    loadBookings(); setRefreshKey((k) => k + 1);
   };
+  const later = upcoming.slice(1).filter((b) => new Date(b.starts_at) > now);
 
   return (
     <div className="shell">
@@ -53,7 +58,23 @@ export default function Home() {
 
       <div className="grid grid-2">
         <div className="grid" style={{ alignContent: "start" }}>
-          <NextCard next={next} onCancel={cancel} />
+          <NextCard next={next} onCancel={setToCancel} />
+          {later.length > 0 && (
+            <section className="card">
+              <div className="card-head"><h2>פגישות מתוכננות נוספות</h2></div>
+              <ul className="history">
+                {later.map((b) => (
+                  <li key={b.booking_id}>
+                    <div>
+                      <div style={{ fontWeight: 600 }}>{fmtWeekday(b.starts_at)}, {fmtDate(b.starts_at)} · <span className="tnum">{fmtTime(b.starts_at)}</span></div>
+                      <div className="muted small">{b.therapist_name}{b.treatment_name ? ` · ${b.treatment_name}` : ""}</div>
+                    </div>
+                    <button className="btn btn-danger btn-sm" onClick={() => setToCancel(b)}>ביטול</button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <section className="card">
             <div className="card-head"><h2>טיפולים קודמים</h2><span className="muted small">{past.length} פגישות</span></div>
             {bookings === null ? <div className="empty"><span className="spinner" /></div>
@@ -71,8 +92,23 @@ export default function Home() {
                 </ul>}
           </section>
         </div>
-        <BookingPanel myBookings={bookings ?? []} onBooked={loadBookings} />
+        <BookingPanel myBookings={bookings ?? []} onBooked={loadBookings} refreshKey={refreshKey} />
       </div>
+
+      {toCancel && (
+        <Modal onClose={() => !cancelBusy && setToCancel(null)}>
+          <h2>ביטול הפגישה</h2>
+          <p className="muted">אחרי הביטול השעה תתפנה, ותוכלו לקבוע מועד חדש באותו שבוע.</p>
+          <div className="summary">
+            <div><span className="muted">מועד</span><strong className="tnum">{fmtFull(toCancel.starts_at)}, {fmtTime(toCancel.starts_at)}</strong></div>
+            <div><span className="muted">{therapistWord(toCancel.therapist_gender)}</span><strong>{toCancel.therapist_name}</strong></div>
+          </div>
+          <div className="modal-actions">
+            <button className="btn btn-danger" onClick={doCancel} disabled={cancelBusy}>{cancelBusy ? <span className="spinner" /> : "כן, לבטל"}</button>
+            <button className="btn btn-ghost" onClick={() => setToCancel(null)} disabled={cancelBusy}>חזרה</button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
@@ -88,7 +124,7 @@ function NextCard({ next, onCancel }) {
     );
   }
   const d = daysUntil(next.starts_at);
-  const canCancel = new Date(next.starts_at) - Date.now() > 24 * 3600 * 1000;
+  const canCancel = new Date(next.starts_at) > new Date();
   return (
     <section className="card next-card">
       <p className="eyebrow">הפגישה הבאה</p>
@@ -104,14 +140,14 @@ function NextCard({ next, onCancel }) {
         <span className="small" style={{ opacity: .8 }}>{next.confirmation_sent_at ? "✓ אישור נשלח למייל" : "אישור במייל בדרך"}</span>
       </div>
       <div className="inline-actions" style={{ marginTop: 16 }}>
-        <a className="btn btn-ghost btn-sm" href={PAYMENT_URL} target="_blank" rel="noopener noreferrer">לדף התשלום</a>
         {canCancel && <button className="btn btn-ghost btn-sm" onClick={() => onCancel(next)}>ביטול הפגישה</button>}
+        <a className="btn btn-ghost btn-sm" href={PAYMENT_URL} target="_blank" rel="noopener noreferrer">תשלום (לא חובה) ↗</a>
       </div>
     </section>
   );
 }
 
-function BookingPanel({ myBookings, onBooked }) {
+function BookingPanel({ myBookings, onBooked, refreshKey }) {
   const { notify } = useApp();
   const [week, setWeek] = useState(() => weekStartKey());
   const [slots, setSlots] = useState(null);
@@ -121,6 +157,8 @@ function BookingPanel({ myBookings, onBooked }) {
   const [pickType, setPickType] = useState("");
   const [done, setDone] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [holdUntil, setHoldUntil] = useState(null);
+  const [left, setLeft] = useState(0);
   const thisWeek = weekStartKey();
 
   const load = useCallback(async () => {
@@ -129,15 +167,35 @@ function BookingPanel({ myBookings, onBooked }) {
     const { data, error } = await supabase.rpc("get_week_slots", { p_from: from.toISOString(), p_to: to.toISOString() });
     setSlots(error ? [] : data);
   }, [week]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, refreshKey]);
+
+  // live countdown of the 5-minute hold; when it runs out the slot is released
+  useEffect(() => {
+    if (!holdUntil) return;
+    const tick = () => {
+      const ms = holdUntil - Date.now();
+      setLeft(Math.max(0, ms));
+      if (ms <= 0) { setPick(null); setHoldUntil(null); notify("זמן השמירה הסתיים והשעה שוחררה. אפשר לבחור שוב."); load(); }
+    };
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, [holdUntil, notify, load]);
 
   const hasThisWeek = myBookings.some((b) => weekStartKey(b.starts_at) === week);
   const therapists = useMemo(() => [...new Map((slots ?? []).map((s) => [s.therapist_id, s.therapist_name])).entries()], [slots]);
   const types = useMemo(() => [...new Map((slots ?? []).flatMap((s) => s.treatments.map((t) => [t.id, t.name]))).entries()]
     .sort((a, b) => a[1].localeCompare(b[1], "he")), [slots]);
-  const openPick = (s) => {
+  const openPick = async (s) => {
     setPickType(type !== "all" && s.treatments.some((t) => t.id === type) ? type : s.treatments.length === 1 ? s.treatments[0].id : "");
+    const { data: until, error } = await supabase.rpc("hold_slot", { p_slot_id: s.slot_id });
+    if (error) { notify(errText(error)); load(); return; }
+    setHoldUntil(new Date(until).getTime());
     setPick(s);
+  };
+  const closePick = () => {
+    if (pick) supabase.rpc("release_hold", { p_slot_id: pick.slot_id });
+    setPick(null); setHoldUntil(null);
   };
   const days = useMemo(() => {
     const m = new Map();
@@ -151,11 +209,11 @@ function BookingPanel({ myBookings, onBooked }) {
   const book = async () => {
     setBusy(true);
     const { data: id, error } = await supabase.rpc("book_slot", { p_slot_id: pick.slot_id, p_treatment_type_id: pickType || null });
-    if (error) { setBusy(false); setPick(null); notify(errText(error)); load(); return; }
+    if (error) { setBusy(false); setPick(null); setHoldUntil(null); notify(errText(error)); load(); return; }
     let mailed = true;
     try { await sendConfirmation(id); } catch { mailed = false; }
     setDone({ slot: pick, typeName: pick.treatments.find((t) => t.id === pickType)?.name, mailed });
-    setBusy(false); setPick(null); onBooked(); load();
+    setBusy(false); setPick(null); setHoldUntil(null); onBooked(); load();
   };
 
   return (
@@ -213,8 +271,12 @@ function BookingPanel({ myBookings, onBooked }) {
           </div>}
 
       {pick && (
-        <Modal onClose={() => !busy && setPick(null)}>
+        <Modal onClose={() => !busy && closePick()}>
           <h2>אישור הזמנה</h2>
+          <div className="hold-timer" role="timer" aria-live="off">
+            <span>השעה שמורה עבורך עוד</span>
+            <strong className="tnum">{Math.floor(left / 60000)}:{String(Math.floor((left % 60000) / 1000)).padStart(2, "0")}</strong>
+          </div>
           <p className="muted">אחרי האישור יישלח אליך מייל עם פרטי הפגישה.</p>
           <div className="summary">
             <div><span className="muted">יום</span><strong>{fmtFull(pick.starts_at)}</strong></div>
@@ -232,12 +294,12 @@ function BookingPanel({ myBookings, onBooked }) {
             </div>
           )}
           <div className="pay-box">
-            <span className="small">התשלום על הטיפול מתבצע בדף התשלומים המאובטח.</span>
+            <span className="small">אפשר לשלם עכשיו בדף התשלומים המאובטח, או בהמשך. <strong>התשלום אינו חובה</strong> לקביעת התור.</span>
             <a className="btn btn-pay btn-sm" href={PAYMENT_URL} target="_blank" rel="noopener noreferrer">לדף התשלום ↗</a>
           </div>
           <div className="modal-actions">
             <button className="btn" onClick={book} disabled={busy || (pick.treatments.length > 1 && !pickType)}>{busy ? <span className="spinner" /> : "קביעת התור"}</button>
-            <button className="btn btn-ghost" onClick={() => setPick(null)} disabled={busy}>חזרה</button>
+            <button className="btn btn-ghost" onClick={closePick} disabled={busy}>חזרה</button>
           </div>
         </Modal>
       )}
@@ -252,8 +314,8 @@ function BookingPanel({ myBookings, onBooked }) {
             {done.typeName && <div><span className="muted">סוג טיפול</span><strong>{done.typeName}</strong></div>}
           </div>
           <div className="pay-box">
-            <span className="small"><strong>השלב הבא:</strong> תשלום עבור הטיפול.</span>
-            <a className="btn btn-pay" href={PAYMENT_URL} target="_blank" rel="noopener noreferrer">מעבר לתשלום ↗</a>
+            <span className="small">רוצים לשלם כבר עכשיו? <span className="muted">(לא חובה)</span></span>
+            <a className="btn btn-pay" href={PAYMENT_URL} target="_blank" rel="noopener noreferrer">לדף התשלום ↗</a>
           </div>
           <div className="modal-actions"><button className="btn btn-ghost" onClick={() => setDone(null)}>סגירה</button></div>
         </Modal>
