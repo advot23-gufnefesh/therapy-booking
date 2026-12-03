@@ -78,7 +78,7 @@ ${treatment ? `<tr><td style="padding:6px 0;color:#5f7286">סוג טיפול</td
 <table cellpadding="0" cellspacing="0" style="margin:24px 0 0"><tr><td style="background:#1d9bd8;border-radius:10px">
 <a href="${payUrl}" style="display:inline-block;padding:12px 22px;color:#ffffff;font-weight:bold;text-decoration:none;font-size:16px">לתשלום עבור הטיפול</a></td></tr></table>
 <p style="margin:8px 0 0;color:#5f7286;font-size:13px">התשלום אינו חובה לקביעת התור – אפשר לשלם עכשיו או בהמשך.</p>
-<p style="margin:20px 0 0;color:#5f7286;font-size:14px">אם לא תוכלו להגיע, אפשר לבטל דרך האתר עד מועד הפגישה ולקבוע מועד חדש.</p>
+<p style="margin:20px 0 0;color:#5f7286;font-size:14px"><strong>ניתן לבטל עד 24 שעות לפני הטיפול</strong> דרך האתר, ולקבוע מועד חדש.</p>
 <p style="margin:24px 0 0;font-size:14px;color:#5f7286">${esc(clinic)}</p>
 </td></tr></table></td></tr></table></body></html>`;
 
@@ -91,7 +91,7 @@ ${treatment ? `<tr><td style="padding:6px 0;color:#5f7286">סוג טיפול</td
       to: prof.email,
       subject: `אישור תור – ${date} ${fmt(slot.starts_at, { hour: "2-digit", minute: "2-digit" })}`,
       html,
-      text: `שלום ${prof.first_name}, התור שלך נקבע: ${date}, ${time}, ${tLabel}: ${slot.therapists.name}${treatment ? `, ${treatment}` : ""}. לתשלום (לא חובה): ${payUrl}`,
+      text: `שלום ${prof.first_name}, התור שלך נקבע: ${date}, ${time}, ${tLabel}: ${slot.therapists.name}${treatment ? `, ${treatment}` : ""}. לתשלום (לא חובה): ${payUrl}. ניתן לבטל עד 24 שעות לפני הטיפול דרך האתר.`,
     });
 
     await admin.from("bookings").update({ confirmation_sent_at: new Date().toISOString() }).eq("id", booking_id);

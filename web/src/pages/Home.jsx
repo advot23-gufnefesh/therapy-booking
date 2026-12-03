@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase, fmtTime, fmtDate, fmtFull, fmtNow, fmtWeekday, fmtDateShort, localKey, weekStartKey, addDays,
-  israelToDate, daysUntil, errText, sendConfirmation, PAYMENT_URL, therapistWord } from "../lib.js";
+  israelToDate, daysUntil, errText, sendConfirmation, PAYMENT_URL, therapistWord, waLink, bookingText, googleCalendarUrl, downloadIcs } from "../lib.js";
 import { useApp, TopBar, Modal } from "../ctx.jsx";
 
 function useNow() {
@@ -26,7 +26,7 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    supabase.from("profiles").select("first_name,last_name").eq("id", session.user.id).single()
+    supabase.from("profiles").select("first_name,last_name,phone").eq("id", session.user.id).single()
       .then(({ data }) => setProfile(data));
     loadBookings();
   }, [session.user.id, loadBookings]);
@@ -58,7 +58,7 @@ export default function Home() {
 
       <div className="grid grid-2">
         <div className="grid" style={{ alignContent: "start" }}>
-          <NextCard next={next} onCancel={setToCancel} />
+          <NextCard next={next} onCancel={setToCancel} phone={profile?.phone} />
           {later.length > 0 && (
             <section className="card">
               <div className="card-head"><h2>פגישות מתוכננות נוספות</h2></div>
@@ -68,8 +68,11 @@ export default function Home() {
                     <div>
                       <div style={{ fontWeight: 600 }}>{fmtWeekday(b.starts_at)}, {fmtDate(b.starts_at)} · <span className="tnum">{fmtTime(b.starts_at)}</span></div>
                       <div className="muted small">{b.therapist_name}{b.treatment_name ? ` · ${b.treatment_name}` : ""}</div>
+                      <BookingActions b={b} phone={profile?.phone} />
                     </div>
-                    <button className="btn btn-danger btn-sm" onClick={() => setToCancel(b)}>ביטול</button>
+                    {new Date(b.starts_at) - Date.now() > 24 * 3600 * 1000
+                      ? <button className="btn btn-danger btn-sm" onClick={() => setToCancel(b)}>ביטול</button>
+                      : <span className="muted small">פחות מ-24 שעות</span>}
                   </li>
                 ))}
               </ul>
@@ -92,13 +95,13 @@ export default function Home() {
                 </ul>}
           </section>
         </div>
-        <BookingPanel myBookings={bookings ?? []} onBooked={loadBookings} refreshKey={refreshKey} />
+        <BookingPanel myBookings={bookings ?? []} onBooked={loadBookings} refreshKey={refreshKey} phone={profile?.phone} />
       </div>
 
       {toCancel && (
         <Modal onClose={() => !cancelBusy && setToCancel(null)}>
           <h2>ביטול הפגישה</h2>
-          <p className="muted">אחרי הביטול השעה תתפנה, ותוכלו לקבוע מועד חדש באותו שבוע.</p>
+          <p className="muted">אחרי הביטול השעה תתפנה, ותוכלו לקבוע מועד חדש באותו שבוע. ניתן לבטל עד 24 שעות לפני הטיפול.</p>
           <div className="summary">
             <div><span className="muted">מועד</span><strong className="tnum">{fmtFull(toCancel.starts_at)}, {fmtTime(toCancel.starts_at)}</strong></div>
             <div><span className="muted">{therapistWord(toCancel.therapist_gender)}</span><strong>{toCancel.therapist_name}</strong></div>
@@ -113,7 +116,29 @@ export default function Home() {
   );
 }
 
-function NextCard({ next, onCancel }) {
+// WhatsApp-to-self + add to calendar, for one booking
+function BookingActions({ b, phone, onDark }) {
+  const [open, setOpen] = useState(false);
+  const cls = `btn btn-sm ${onDark ? "btn-ghost" : "btn-ghost"}`;
+  return (
+    <div className="share-row">
+      <a className="btn btn-wa btn-sm" href={waLink(phone || "", bookingText(b))} target="_blank" rel="noopener noreferrer">
+        שליחה לווטסאפ שלי
+      </a>
+      <div className="cal-menu">
+        <button type="button" className={cls} aria-expanded={open} onClick={() => setOpen(!open)}>הוספה ליומן ▾</button>
+        {open && (
+          <div className="cal-pop" role="menu" onMouseLeave={() => setOpen(false)}>
+            <a role="menuitem" href={googleCalendarUrl(b)} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>Google Calendar</a>
+            <button role="menuitem" type="button" onClick={() => { downloadIcs(b); setOpen(false); }}>iPhone / Apple / Outlook</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function NextCard({ next, onCancel, phone }) {
   if (!next) {
     return (
       <section className="card next-card">
@@ -124,7 +149,7 @@ function NextCard({ next, onCancel }) {
     );
   }
   const d = daysUntil(next.starts_at);
-  const canCancel = new Date(next.starts_at) > new Date();
+  const canCancel = new Date(next.starts_at) - Date.now() > 24 * 3600 * 1000;
   return (
     <section className="card next-card">
       <p className="eyebrow">הפגישה הבאה</p>
@@ -139,15 +164,18 @@ function NextCard({ next, onCancel }) {
         {next.treatment_name && <span>{next.treatment_name}</span>}
         <span className="small" style={{ opacity: .8 }}>{next.confirmation_sent_at ? "✓ אישור נשלח למייל" : "אישור במייל בדרך"}</span>
       </div>
-      <div className="inline-actions" style={{ marginTop: 16 }}>
-        {canCancel && <button className="btn btn-ghost btn-sm" onClick={() => onCancel(next)}>ביטול הפגישה</button>}
+      <BookingActions b={next} phone={phone} onDark />
+      <div className="inline-actions" style={{ marginTop: 12 }}>
+        {canCancel
+          ? <button className="btn btn-ghost btn-sm" onClick={() => onCancel(next)}>ביטול הפגישה</button>
+          : <span className="small" style={{ opacity: .8 }}>לביטול פחות מ-24 שעות לפני הטיפול יש ליצור קשר עם הארגון</span>}
         <a className="btn btn-ghost btn-sm" href={PAYMENT_URL} target="_blank" rel="noopener noreferrer">תשלום (לא חובה) ↗</a>
       </div>
     </section>
   );
 }
 
-function BookingPanel({ myBookings, onBooked, refreshKey }) {
+function BookingPanel({ myBookings, onBooked, refreshKey, phone }) {
   const { notify } = useApp();
   const [week, setWeek] = useState(() => weekStartKey());
   const [slots, setSlots] = useState(null);
@@ -277,7 +305,7 @@ function BookingPanel({ myBookings, onBooked, refreshKey }) {
             <span>השעה שמורה עבורך עוד</span>
             <strong className="tnum">{Math.floor(left / 60000)}:{String(Math.floor((left % 60000) / 1000)).padStart(2, "0")}</strong>
           </div>
-          <p className="muted">אחרי האישור יישלח אליך מייל עם פרטי הפגישה.</p>
+          <p className="muted">אחרי האישור יישלח אליך מייל עם פרטי הפגישה. ניתן לבטל עד 24 שעות לפני הטיפול.</p>
           <div className="summary">
             <div><span className="muted">יום</span><strong>{fmtFull(pick.starts_at)}</strong></div>
             <div><span className="muted">שעה</span><strong className="tnum">{fmtTime(pick.starts_at)}–{fmtTime(pick.ends_at)}</strong></div>
@@ -313,6 +341,9 @@ function BookingPanel({ myBookings, onBooked, refreshKey }) {
             <div><span className="muted">{therapistWord(done.slot.therapist_gender)}</span><strong>{done.slot.therapist_name}</strong></div>
             {done.typeName && <div><span className="muted">סוג טיפול</span><strong>{done.typeName}</strong></div>}
           </div>
+          <p className="small" style={{ margin: "16px 0 8px", fontWeight: 600 }}>לשמור את פרטי התור אצלך:</p>
+          <BookingActions phone={phone} b={{ starts_at: done.slot.starts_at, ends_at: done.slot.ends_at, therapist_name: done.slot.therapist_name,
+            therapist_gender: done.slot.therapist_gender, treatment_name: done.typeName }} />
           <div className="pay-box">
             <span className="small">רוצים לשלם כבר עכשיו? <span className="muted">(לא חובה)</span></span>
             <a className="btn btn-pay" href={PAYMENT_URL} target="_blank" rel="noopener noreferrer">לדף התשלום ↗</a>

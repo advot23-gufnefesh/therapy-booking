@@ -88,7 +88,7 @@ const MESSAGES = {
   SLOT_TAKEN: "השעה הזו נתפסה הרגע. בחרו שעה אחרת.",
   SLOT_UNAVAILABLE: "השעה הזו כבר לא זמינה.",
   WEEK_LIMIT: "כבר יש לך פגישה בשבוע הזה. אפשר לקבוע פגישה אחת בשבוע.",
-  CANNOT_CANCEL: "לא ניתן לבטל פגישה שכבר התחילה או הסתיימה.",
+  CANNOT_CANCEL: "ניתן לבטל עד 24 שעות לפני הטיפול. לביטול מאוחר יותר צרו קשר עם הארגון.",
   SLOT_HELD: "מישהו אחר בוחר בשעה הזו כרגע. נסו שעה אחרת או חזרו בעוד כמה דקות.",
   NOT_AUTHORIZED: "אין הרשאה לפעולה זו.",
   TREATMENT_REQUIRED: "יש לבחור סוג טיפול.",
@@ -117,4 +117,53 @@ export async function sendConfirmation(bookingId, force = false) {
   const { data, error } = await supabase.functions.invoke("send-confirmation", { body: { booking_id: bookingId, force } });
   if (error) throw error;
   return data;
+}
+
+// ---------- share a booking: WhatsApp-to-self and calendar ----------
+const ORG = "אדוות - ארגון משפחות הפצועים";
+const siteUrl = () => window.location.origin + window.location.pathname;
+
+// b: { starts_at, ends_at, therapist_name, therapist_gender, treatment_name }
+export function bookingText(b) {
+  return [
+    `התור שלי באדוות ✅`,
+    "",
+    `📅 ${fmtFull(b.starts_at)}`,
+    `🕐 ${fmtTime(b.starts_at)}–${fmtTime(b.ends_at)}`,
+    `👤 ${therapistWord(b.therapist_gender)}: ${b.therapist_name}`,
+    b.treatment_name ? `🔹 סוג טיפול: ${b.treatment_name}` : null,
+    "",
+    `ניתן לבטל עד 24 שעות לפני הטיפול: ${siteUrl()}`,
+    `לתשלום (לא חובה): ${PAYMENT_URL}`,
+  ].filter((l) => l !== null).join("\n");
+}
+
+const calStamp = (d) => new Date(d).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+const calTitle = (b) => `טיפול באדוות${b.treatment_name ? ` – ${b.treatment_name}` : ""}`;
+const calDetails = (b) => `${therapistWord(b.therapist_gender)}: ${b.therapist_name}\nניתן לבטל עד 24 שעות לפני הטיפול: ${siteUrl()}\n${ORG}`;
+
+export function googleCalendarUrl(b) {
+  const q = new URLSearchParams({
+    action: "TEMPLATE", text: calTitle(b), dates: `${calStamp(b.starts_at)}/${calStamp(b.ends_at)}`,
+    details: calDetails(b), ctz: TZ,
+  });
+  return `https://calendar.google.com/calendar/render?${q}`;
+}
+
+export function downloadIcs(b) {
+  const esc = (t) => t.replace(/[\\;,]/g, (c) => "\\" + c).replace(/\n/g, "\\n");
+  const ics = [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Advot//Booking//HE", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+    "BEGIN:VEVENT",
+    `UID:${calStamp(b.starts_at)}-${Math.random().toString(36).slice(2)}@advot`,
+    `DTSTAMP:${calStamp(new Date())}`, `DTSTART:${calStamp(b.starts_at)}`, `DTEND:${calStamp(b.ends_at)}`,
+    `SUMMARY:${esc(calTitle(b))}`, `DESCRIPTION:${esc(calDetails(b))}`,
+    "BEGIN:VALARM", "TRIGGER:-PT2H", "ACTION:DISPLAY", `DESCRIPTION:${esc(calTitle(b))}`, "END:VALARM",
+    "END:VEVENT", "END:VCALENDAR",
+  ].join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
+  a.download = "advot-appointment.ics";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }

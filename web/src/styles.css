@@ -281,3 +281,11 @@ table.t { width: 100%; border-collapse: collapse; font-size: 15px; }
 .type-tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--brand-soft); color: var(--brand); font-weight: 600; }
 .hold-timer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 12px; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--warn-soft); color: var(--warn); font-size: 14px; font-weight: 600; }
 .hold-timer strong { font-size: 18px; }
+.share-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.cal-menu { position: relative; }
+.cal-pop { position: absolute; top: calc(100% + 6px); inset-inline-start: 0; z-index: 20; min-width: 210px; background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: var(--shadow); padding: 6px; display: grid; }
+.cal-pop a, .cal-pop button { display: block; text-align: start; padding: 9px 10px; border-radius: 8px; color: var(--ink); text-decoration: none;
+  background: none; border: none; cursor: pointer; font-size: 14px; font-weight: 600; }
+.cal-pop a:hover, .cal-pop button:hover { background: var(--surface-2); }
+.next-card .share-row .btn-ghost { color: var(--brand-ink); border-color: color-mix(in srgb, var(--brand-ink) 35%, transparent); }
