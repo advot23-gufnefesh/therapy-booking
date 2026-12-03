@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from "react";
-import { AppCtx, go } from "./ctx.jsx";
+import { AppCtx, Logo } from "./ctx.jsx";
 import { createRoot } from "react-dom/client";
 import "./styles.css";
 import { supabase, configured } from "./lib.js";
@@ -69,7 +69,20 @@ function App() {
   } else if (role === "client") {
     page = <Home />;
   } else if (role === "admin") {
-    page = <Admin />;
+    // an admin opening the client link: say so clearly instead of silently showing the admin panel
+    page = (
+      <div className="auth-panel" style={{ minHeight: "100vh" }}>
+        <div className="auth-form card" style={{ textAlign: "center" }}>
+          <div style={{ display: "flex", justifyContent: "center", marginBottom: 18 }}><Logo /></div>
+          <h2>את/ה מחובר/ת כמנהל/ת</h2>
+          <p className="lead" style={{ marginTop: 8 }}>זה הקישור של המטופלים. כדי לראות את המערכת כמטופל/ת צריך להתנתק קודם מחשבון הניהול.</p>
+          <div className="grid" style={{ gap: 10 }}>
+            <a className="btn btn-block" href="#/admin">למערכת הניהול</a>
+            <button className="btn btn-ghost btn-block" onClick={() => supabase.auth.signOut()}>התנתקות וכניסה כמטופל/ת</button>
+          </div>
+        </div>
+      </div>
+    );
   } else {
     page = route === "/register" ? <Register /> : <Login />;
   }
