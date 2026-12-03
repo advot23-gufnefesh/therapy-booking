@@ -1,0 +1,96 @@
+import { createClient } from "@supabase/supabase-js";
+
+const url = import.meta.env.VITE_SUPABASE_URL;
+const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
+export const configured = Boolean(url && key);
+
+export const supabase = configured
+  ? createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "booking-auth" } })
+  : null;
+
+export const TZ = "Asia/Jerusalem";
+const f = (opts) => new Intl.DateTimeFormat("he-IL", { timeZone: TZ, ...opts });
+export const fmtTime = (d) => f({ hour: "2-digit", minute: "2-digit" }).format(new Date(d));
+export const fmtDate = (d) => f({ day: "numeric", month: "long" }).format(new Date(d));
+export const fmtDateShort = (d) => f({ day: "numeric", month: "numeric" }).format(new Date(d));
+export const fmtWeekday = (d) => f({ weekday: "long" }).format(new Date(d));
+export const fmtFull = (d) => f({ weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(d));
+export const fmtNow = (d) => f({ weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(d);
+
+// Israel-local calendar date as YYYY-MM-DD
+export const localKey = (d) => {
+  const p = Object.fromEntries(f({ year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(d)).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}`;
+};
+
+// Convert Israel-local "YYYY-MM-DD" + "HH:MM" to a real Date (handles DST).
+export function israelToDate(dateStr, timeStr) {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const [hh, mm] = timeStr.split(":").map(Number);
+  let guess = Date.UTC(y, m - 1, d, hh, mm);
+  for (let i = 0; i < 2; i++) {
+    const p = Object.fromEntries(f({ year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+      .formatToParts(new Date(guess)).map((x) => [x.type, x.value]));
+    const asLocal = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
+    guess += Date.UTC(y, m - 1, d, hh, mm) - asLocal;
+  }
+  return new Date(guess);
+}
+
+// Sunday (Israel time) of the week containing d, as "YYYY-MM-DD"
+export function weekStartKey(d = new Date()) {
+  const key = localKey(d);
+  const dt = new Date(key + "T12:00:00Z");
+  dt.setUTCDate(dt.getUTCDate() - dt.getUTCDay());
+  return dt.toISOString().slice(0, 10);
+}
+export function addDays(key, n) {
+  const dt = new Date(key + "T12:00:00Z");
+  dt.setUTCDate(dt.getUTCDate() + n);
+  return dt.toISOString().slice(0, 10);
+}
+
+export const daysUntil = (d) => {
+  const a = new Date(localKey(new Date()) + "T00:00:00Z");
+  const b = new Date(localKey(d) + "T00:00:00Z");
+  return Math.round((b - a) / 86400000);
+};
+
+export const phoneDisplay = (p) => (p?.startsWith("972") ? "0" + p.slice(3) : p ?? "");
+export const waLink = (phone, text) => `https://wa.me/${encodeURIComponent(phone)}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
+
+const MESSAGES = {
+  INVALID_CREDENTIALS: "הפרטים שהוזנו אינם תואמים. בדקו את השם ומספר הטלפון.",
+  TOO_MANY_ATTEMPTS: "יותר מדי ניסיונות. נסו שוב בעוד כמה דקות.",
+  INVALID_INPUT: "חלק מהפרטים חסרים או אינם תקינים.",
+  PHONE_EXISTS: "מספר הטלפון הזה כבר רשום במערכת. אפשר להתחבר.",
+  EMAIL_EXISTS: "כתובת המייל הזו כבר רשומה במערכת.",
+  SLOT_TAKEN: "השעה הזו נתפסה הרגע. בחרו שעה אחרת.",
+  SLOT_UNAVAILABLE: "השעה הזו כבר לא זמינה.",
+  WEEK_LIMIT: "כבר יש לך פגישה בשבוע הזה. אפשר לקבוע פגישה אחת בשבוע.",
+  CANNOT_CANCEL: "אפשר לבטל עד 24 שעות לפני מועד הפגישה.",
+  NOT_AUTHORIZED: "אין הרשאה לפעולה זו.",
+};
+export function errText(e) {
+  const code = typeof e === "string" ? e : e?.error ?? e?.message ?? "";
+  for (const k of Object.keys(MESSAGES)) if (String(code).includes(k)) return MESSAGES[k];
+  return "משהו השתבש. נסו שוב.";
+}
+
+export async function callAuth(payload) {
+  const res = await fetch(`${url}/functions/v1/client-auth`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", apikey: key, Authorization: `Bearer ${key}` },
+    body: JSON.stringify(payload),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw body;
+  const { error } = await supabase.auth.verifyOtp({ token_hash: body.token_hash, type: "email" });
+  if (error) throw error;
+}
+
+export async function sendConfirmation(bookingId, force = false) {
+  const { data, error } = await supabase.functions.invoke("send-confirmation", { body: { booking_id: bookingId, force } });
+  if (error) throw error;
+  return data;
+}

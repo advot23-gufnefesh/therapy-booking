@@ -1,0 +1,7 @@
+project_id = "therapy-booking"
+
+[functions.client-auth]
+verify_jwt = false   # does its own validation + rate limiting
+
+[functions.send-confirmation]
+verify_jwt = true

@@ -1,0 +1,273 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { supabase, fmtTime, fmtDate, fmtFull, fmtDateShort, localKey, addDays, israelToDate, phoneDisplay, waLink,
+  errText, sendConfirmation, weekStartKey } from "../lib.js";
+import { useApp, TopBar } from "../ctx.jsx";
+import Schedule from "./Schedule.jsx";
+
+const ATT = { attended: ["הגיע/ה", "b-ok"], no_show: ["לא הגיע/ה", "b-bad"], pending: ["טרם סומן", "b-neutral"] };
+const TABS = [["calendar", "יומן"], ["bookings", "הזמנות"], ["clients", "מטופלים"], ["schedule", "שעות ומטפלים"]];
+
+export default function Admin() {
+  const [tab, setTab] = useState(() => sessionStorage.getItem("admin-tab") || "calendar");
+  const choose = (t) => { setTab(t); try { sessionStorage.setItem("admin-tab", t); } catch {} };
+  return (
+    <div className="shell">
+      <TopBar title="ניהול תורים" />
+      <nav className="tabs" role="tablist">
+        {TABS.map(([id, label]) => (
+          <button key={id} role="tab" className="tab" aria-selected={tab === id} onClick={() => choose(id)}>{label}</button>
+        ))}
+      </nav>
+      {tab === "calendar" && <CalendarTab />}
+      {tab === "bookings" && <BookingsTab />}
+      {tab === "clients" && <ClientsTab />}
+      {tab === "schedule" && <Schedule />}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ shared
+function useBookings(fromKey, toKey) {
+  const [rows, setRows] = useState(null);
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.rpc("admin_bookings", {
+      p_from: israelToDate(fromKey, "00:00").toISOString(), p_to: israelToDate(toKey, "00:00").toISOString() });
+    setRows(error ? [] : data);
+  }, [fromKey, toKey]);
+  useEffect(() => { load(); }, [load]);
+  return [rows, load, setRows];
+}
+
+function AttendanceToggle({ row, onChange }) {
+  const { notify } = useApp();
+  const set = async (v) => {
+    const prev = row.attendance;
+    onChange(v);
+    const { error } = await supabase.from("bookings").update({ attendance: v }).eq("id", row.booking_id);
+    if (error) { onChange(prev); notify(errText(error)); }
+  };
+  const future = new Date(row.starts_at) > new Date();
+  return (
+    <div className="seg" role="group" aria-label="נוכחות">
+      <button className="a" aria-pressed={row.attendance === "attended"} disabled={future} onClick={() => set("attended")}>הגיע/ה</button>
+      <button className="n" aria-pressed={row.attendance === "no_show"} disabled={future} onClick={() => set("no_show")}>לא הגיע/ה</button>
+      <button className="p" aria-pressed={row.attendance === "pending"} onClick={() => set("pending")}>—</button>
+    </div>
+  );
+}
+
+function MailCell({ row, onSent }) {
+  const { notify } = useApp();
+  const [busy, setBusy] = useState(false);
+  const send = async () => {
+    setBusy(true);
+    try { await sendConfirmation(row.booking_id, true); notify("המייל נשלח"); onSent(); }
+    catch { notify("שליחת המייל נכשלה"); }
+    setBusy(false);
+  };
+  return (
+    <span className="inline-actions">
+      {row.confirmation_sent_at
+        ? <span className="badge b-ok" title={new Date(row.confirmation_sent_at).toLocaleString("he-IL")}>נשלח</span>
+        : <span className="badge b-warn">לא נשלח</span>}
+      <button className="btn btn-quiet btn-sm" onClick={send} disabled={busy}>{row.confirmation_sent_at ? "שליחה חוזרת" : "שליחה"}</button>
+    </span>
+  );
+}
+
+function WhatsApp({ phone, name, when }) {
+  const text = when ? `שלום ${name}, תזכורת לפגישה שלך ב${fmtFull(when)} בשעה ${fmtTime(when)}.` : `שלום ${name}, `;
+  return <a className="btn btn-wa btn-sm" href={waLink(phone, text)} target="_blank" rel="noopener noreferrer">WhatsApp</a>;
+}
+
+// ------------------------------------------------------------------ calendar
+const WEEKDAYS = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
+
+function CalendarTab() {
+  const today = localKey(new Date());
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const [selected, setSelected] = useState(today);
+  const gridStart = weekStartKey(new Date(month + "-01T12:00:00Z"));
+  const gridEnd = addDays(gridStart, 42);
+  const [rows, , setRows] = useBookings(gridStart, gridEnd);
+
+  const byDay = useMemo(() => {
+    const m = {};
+    (rows ?? []).forEach((r) => { (m[localKey(r.starts_at)] ??= []).push(r); });
+    return m;
+  }, [rows]);
+
+  const stats = useMemo(() => {
+    const past = (rows ?? []).filter((r) => localKey(r.starts_at).startsWith(month) && new Date(r.starts_at) < new Date());
+    const att = past.filter((r) => r.attendance === "attended").length;
+    const ns = past.filter((r) => r.attendance === "no_show").length;
+    const monthRows = (rows ?? []).filter((r) => localKey(r.starts_at).startsWith(month));
+    return { total: monthRows.length, att, ns, unmarked: past.length - att - ns,
+      rate: att + ns ? Math.round((att / (att + ns)) * 100) : null };
+  }, [rows, month]);
+
+  const shiftMonth = (n) => {
+    const [y, m] = month.split("-").map(Number);
+    const d = new Date(Date.UTC(y, m - 1 + n, 1));
+    setMonth(d.toISOString().slice(0, 7));
+  };
+  const monthName = new Intl.DateTimeFormat("he-IL", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(month + "-01T12:00:00Z"));
+  const updateRow = (id, v) => setRows((rs) => rs.map((r) => (r.booking_id === id ? { ...r, attendance: v } : r)));
+  const dayRows = byDay[selected] ?? [];
+
+  return (
+    <>
+      <div className="kpis">
+        <div className="kpi"><div className="eyebrow">פגישות החודש</div><div className="v tnum">{stats.total}</div></div>
+        <div className="kpi"><div className="eyebrow">הגיעו</div><div className="v tnum" style={{ color: "var(--ok)" }}>{stats.att}</div></div>
+        <div className="kpi"><div className="eyebrow">לא הגיעו</div><div className="v tnum" style={{ color: "var(--bad)" }}>{stats.ns}</div></div>
+        <div className="kpi"><div className="eyebrow">אחוז הגעה</div><div className="v tnum">{stats.rate === null ? "—" : `${stats.rate}%`}</div>
+          {stats.unmarked > 0 && <div className="muted small">{stats.unmarked} פגישות עבר לא סומנו</div>}</div>
+      </div>
+
+      <section className="card">
+        <div className="card-head">
+          <h2>{monthName}</h2>
+          <div className="week-nav">
+            <button className="btn btn-ghost btn-sm" aria-label="חודש קודם" onClick={() => shiftMonth(-1)}>→</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => { setMonth(today.slice(0, 7)); setSelected(today); }}>היום</button>
+            <button className="btn btn-ghost btn-sm" aria-label="חודש הבא" onClick={() => shiftMonth(1)}>←</button>
+          </div>
+        </div>
+        <div className="cal-head">{WEEKDAYS.map((d) => <div key={d}>{d}</div>)}</div>
+        <div className="cal">
+          {Array.from({ length: 42 }, (_, i) => addDays(gridStart, i)).map((key) => {
+            const evs = byDay[key] ?? [];
+            const cls = ["cal-cell", key.slice(0, 7) !== month && "out", key === today && "today", key === selected && "sel"].filter(Boolean).join(" ");
+            return (
+              <button key={key} className={cls} onClick={() => setSelected(key)} aria-label={`${fmtDate(key + "T12:00:00Z")}, ${evs.length} פגישות`}>
+                <span className="cal-num tnum">{Number(key.slice(8))}</span>
+                {evs.length > 0 && <span className="dot-count tnum">{evs.length}</span>}
+                {evs.slice(0, 3).map((r) => (
+                  <span key={r.booking_id} className={`ev ${r.attendance}`}>{fmtTime(r.starts_at)} {r.first_name}</span>
+                ))}
+                {evs.length > 3 && <span className="ev-more">+{evs.length - 3} נוספות</span>}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="card day-detail">
+        <div className="card-head"><h2>{fmtFull(selected + "T12:00:00Z")}</h2><span className="muted small">{dayRows.length} פגישות</span></div>
+        {rows === null ? <div className="empty"><span className="spinner" /></div>
+          : dayRows.length === 0 ? <div className="empty">אין פגישות ביום הזה.</div>
+          : <div className="agenda">
+              {dayRows.map((r) => (
+                <div className="agenda-item" key={r.booking_id}>
+                  <div><div className="time tnum">{fmtTime(r.starts_at)}–{fmtTime(r.ends_at)}</div><div className="muted small">{r.therapist_name}</div></div>
+                  <div>
+                    <div style={{ fontWeight: 600 }}>{r.first_name} {r.last_name}</div>
+                    <div className="muted small tnum" dir="ltr" style={{ textAlign: "right" }}>{phoneDisplay(r.phone)}</div>
+                  </div>
+                  <div className="inline-actions">
+                    <AttendanceToggle row={r} onChange={(v) => updateRow(r.booking_id, v)} />
+                    <WhatsApp phone={r.phone} name={r.first_name} when={r.starts_at} />
+                  </div>
+                </div>
+              ))}
+            </div>}
+      </section>
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ bookings list
+function BookingsTab() {
+  const { notify } = useApp();
+  const today = localKey(new Date());
+  const [range, setRange] = useState("upcoming");
+  const [from, to] = range === "upcoming" ? [today, addDays(today, 70)] : [addDays(today, -60), addDays(today, 1)];
+  const [rows, load, setRows] = useBookings(from, to);
+  const list = range === "upcoming" ? rows : rows && [...rows].reverse();
+
+  const remove = async (r) => {
+    if (!confirm(`לבטל את הפגישה של ${r.first_name} ${r.last_name} ב${fmtDate(r.starts_at)} ${fmtTime(r.starts_at)}?`)) return;
+    const { error } = await supabase.from("bookings").delete().eq("id", r.booking_id);
+    if (error) return notify(errText(error));
+    notify("הפגישה בוטלה"); load();
+  };
+
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>הזמנות</h2>
+        <div className="filters" style={{ margin: 0 }}>
+          <button className="chip" aria-pressed={range === "upcoming"} onClick={() => setRange("upcoming")}>קרובות</button>
+          <button className="chip" aria-pressed={range === "past"} onClick={() => setRange("past")}>60 הימים האחרונים</button>
+        </div>
+      </div>
+      {list === null ? <div className="empty"><span className="spinner" /></div>
+        : list.length === 0 ? <div className="empty">אין הזמנות בטווח הזה.</div>
+        : <div className="table-wrap"><table className="t">
+            <thead><tr><th>מועד</th><th>מטופל/ת</th><th>מטפל/ת</th><th>מייל אישור</th><th>נוכחות</th><th></th></tr></thead>
+            <tbody>
+              {list.map((r) => (
+                <tr key={r.booking_id}>
+                  <td className="tnum" style={{ whiteSpace: "nowrap" }}>{fmtDateShort(r.starts_at)} · {fmtTime(r.starts_at)}</td>
+                  <td><div style={{ fontWeight: 600 }}>{r.first_name} {r.last_name}</div><div className="muted small tnum">{phoneDisplay(r.phone)}</div></td>
+                  <td>{r.therapist_name}</td>
+                  <td><MailCell row={r} onSent={load} /></td>
+                  <td><AttendanceToggle row={r} onChange={(v) => setRows((rs) => rs.map((x) => (x.booking_id === r.booking_id ? { ...x, attendance: v } : x)))} /></td>
+                  <td className="actions">
+                    <span className="inline-actions">
+                      <WhatsApp phone={r.phone} name={r.first_name} when={r.starts_at} />
+                      {new Date(r.starts_at) > new Date() && <button className="btn btn-danger btn-sm" onClick={() => remove(r)}>ביטול</button>}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>}
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ clients
+function ClientsTab() {
+  const [rows, setRows] = useState(null);
+  const [q, setQ] = useState("");
+  useEffect(() => { supabase.rpc("admin_clients").then(({ data }) => setRows(data ?? [])); }, []);
+  const list = (rows ?? []).filter((r) => {
+    const s = q.trim().toLowerCase();
+    return !s || `${r.first_name} ${r.last_name} ${r.email} ${phoneDisplay(r.phone)}`.toLowerCase().includes(s);
+  });
+
+  return (
+    <section className="card">
+      <div className="card-head">
+        <div><h2>מטופלים רשומים</h2><p className="muted small" style={{ marginTop: 4 }}>{rows?.length ?? 0} רשומים</p></div>
+        <input className="input search" placeholder="חיפוש לפי שם, טלפון או מייל" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      {rows === null ? <div className="empty"><span className="spinner" /></div>
+        : list.length === 0 ? <div className="empty">לא נמצאו מטופלים.</div>
+        : <div className="table-wrap"><table className="t">
+            <thead><tr><th>שם</th><th>טלפון</th><th>אימייל</th><th>פגישה הבאה</th><th>פגישות</th><th>הגעה</th><th></th></tr></thead>
+            <tbody>
+              {list.map((r) => {
+                const marked = Number(r.attended) + Number(r.no_show);
+                const rate = marked ? Math.round((Number(r.attended) / marked) * 100) : null;
+                return (
+                  <tr key={r.id}>
+                    <td style={{ fontWeight: 600 }}>{r.first_name} {r.last_name}</td>
+                    <td className="tnum" dir="ltr" style={{ textAlign: "right" }}>{phoneDisplay(r.phone)}</td>
+                    <td className="small" dir="ltr" style={{ textAlign: "right" }}>{r.email}</td>
+                    <td className="tnum">{r.next_at ? `${fmtDateShort(r.next_at)} · ${fmtTime(r.next_at)}` : <span className="muted">—</span>}</td>
+                    <td className="tnum">{r.total}</td>
+                    <td>{rate === null ? <span className="muted">—</span> : (
+                      <span className="inline-actions"><span className="bar"><span style={{ width: `${rate}%` }} /></span><span className="tnum small">{rate}%</span></span>
+                    )}</td>
+                    <td className="actions"><WhatsApp phone={r.phone} name={r.first_name} /></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table></div>}
+    </section>
+  );
+}
