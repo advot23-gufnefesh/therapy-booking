@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase, fmtTime, fmtDate, fmtFull, fmtDateShort, localKey, addDays, israelToDate, phoneDisplay, waLink,
   errText, sendConfirmation, weekStartKey } from "../lib.js";
-import { useApp, TopBar } from "../ctx.jsx";
+import { useApp, TopBar, Modal } from "../ctx.jsx";
 import Schedule from "./Schedule.jsx";
 
 const ATT = { attended: ["הגיע/ה", "b-ok"], no_show: ["לא הגיע/ה", "b-bad"], pending: ["טרם סומן", "b-neutral"] };
@@ -12,7 +12,7 @@ export default function Admin() {
   const choose = (t) => { setTab(t); try { sessionStorage.setItem("admin-tab", t); } catch {} };
   return (
     <div className="shell">
-      <TopBar title="ניהול תורים" />
+      <TopBar title="ניהול תורים"><ChangePassword /></TopBar>
       <nav className="tabs" role="tablist">
         {TABS.map(([id, label]) => (
           <button key={id} role="tab" className="tab" aria-selected={tab === id} onClick={() => choose(id)}>{label}</button>
@@ -269,5 +269,47 @@ function ClientsTab() {
             </tbody>
           </table></div>}
     </section>
+  );
+}
+
+// ------------------------------------------------------------------ password
+function ChangePassword() {
+  const { notify } = useApp();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const submit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    const pw = String(fd.get("pw")), pw2 = String(fd.get("pw2"));
+    if (pw.length < 10) return setError("הסיסמה צריכה להכיל לפחות 10 תווים.");
+    if (pw !== pw2) return setError("הסיסמאות אינן תואמות.");
+    setBusy(true); setError("");
+    const { error } = await supabase.auth.updateUser({ password: pw });
+    setBusy(false);
+    if (error) return setError(error.message.includes("different") ? "הסיסמה החדשה זהה לישנה." : "שינוי הסיסמה נכשל. נסו שוב.");
+    setOpen(false); notify("הסיסמה עודכנה");
+  };
+  return (
+    <>
+      <button className="btn btn-quiet btn-sm" onClick={() => { setError(""); setOpen(true); }}>שינוי סיסמה</button>
+      {open && (
+        <Modal onClose={() => !busy && setOpen(false)}>
+          <form onSubmit={submit}>
+            <h2>שינוי סיסמה</h2>
+            <p className="muted" style={{ marginBottom: 14 }}>לפחות 10 תווים. מומלץ לשלב אותיות, מספרים וסימנים.</p>
+            {error && <div className="alert alert-bad" role="alert">{error}</div>}
+            <div className="field"><label htmlFor="pw">סיסמה חדשה</label>
+              <input id="pw" name="pw" type="password" className="input" dir="ltr" autoComplete="new-password" required minLength={10} /></div>
+            <div className="field"><label htmlFor="pw2">אימות סיסמה</label>
+              <input id="pw2" name="pw2" type="password" className="input" dir="ltr" autoComplete="new-password" required minLength={10} /></div>
+            <div className="modal-actions">
+              <button className="btn" disabled={busy}>{busy ? <span className="spinner" /> : "שמירה"}</button>
+              <button type="button" className="btn btn-ghost" onClick={() => setOpen(false)} disabled={busy}>ביטול</button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </>
   );
 }
