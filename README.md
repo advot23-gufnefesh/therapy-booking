@@ -12,7 +12,7 @@
 ## הוספת מנהל
 1. Supabase → Authentication → Users → Add user (מייל + סיסמה, Auto Confirm).
 2. SQL Editor: `insert into public.admins (user_id) select id from auth.users where email = 'המייל';`
-3. כניסה: `<כתובת האתר>/#/admin`
+3. כניסה: `<כתובת האתר>/admin/` (אתר נפרד עם התחברות נפרדת)
 
 ## העברה לחשבונות אחרים
 1. `supabase link --project-ref <חדש>` → `supabase db push` → `supabase functions deploy client-auth --no-verify-jwt` + `send-confirmation`

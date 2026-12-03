@@ -1,19 +1,28 @@
 import { createClient } from "@supabase/supabase-js";
 
+export const APP = import.meta.env.VITE_APP === "admin" ? "admin" : "client";
+// separate browser storage per site, so the admin and client sign-ins never share or block each other
+const STORAGE_KEY = APP === "admin" ? "advot-admin-auth" : "advot-client-auth";
+
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
 export const configured = Boolean(url && key);
 
 export const supabase = configured
-  ? createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "booking-auth" } })
+  ? createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: STORAGE_KEY } })
   : null;
 
-// Sign out that always works: clears the local session even if the network call fails, then reloads to `target`.
-export async function signOutTo(target = "#/") {
-  try { await supabase.auth.signOut({ scope: "local" }); } catch {}
-  try { localStorage.removeItem("booking-auth"); sessionStorage.removeItem("admin-tab"); } catch {}
-  window.location.replace(window.location.pathname + window.location.search + target);
-  window.location.reload();
+// Sign out that can never hang: wipe this site's stored session right away, tell the server in the
+// background (best effort, max 1.5s), then reload to the sign-in screen.
+export function signOut() {
+  try {
+    for (const k of Object.keys(localStorage)) {
+      if (k.startsWith(STORAGE_KEY) || k.startsWith("booking-auth")) localStorage.removeItem(k);
+    }
+    sessionStorage.removeItem("admin-tab");
+  } catch {}
+  const done = () => { window.location.hash = ""; window.location.reload(); };
+  Promise.race([supabase.auth.signOut({ scope: "local" }).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]).then(done, done);
 }
 
 export const TZ = "Asia/Jerusalem";

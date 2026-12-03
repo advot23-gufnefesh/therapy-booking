@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { supabase, signOutTo } from "../lib.js";
+import { supabase, signOut } from "../lib.js";
 import { Logo } from "../ctx.jsx";
 
 export default function AdminLogin({ wrongRole }) {
@@ -24,7 +24,7 @@ export default function AdminLogin({ wrongRole }) {
         {wrongRole && (
           <div className="alert alert-bad">
             החשבון המחובר אינו חשבון מנהל.{" "}
-            <button type="button" className="btn btn-quiet btn-sm" onClick={() => signOutTo("#/admin")}>התנתקות</button>
+            <button type="button" className="btn btn-quiet btn-sm" onClick={() => signOut()}>התנתקות</button>
           </div>
         )}
         {error && <div className="alert alert-bad" role="alert">{error}</div>}

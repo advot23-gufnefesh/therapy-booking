@@ -1,12 +1,25 @@
-import React, { useEffect, useState, useCallback } from "react";
-import { AppCtx, Logo } from "./ctx.jsx";
+import React, { useEffect, useState, useCallback, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
+import { AppCtx } from "./ctx.jsx";
 import "./styles.css";
-import { supabase, configured, signOutTo } from "./lib.js";
-import { Login, Register } from "./pages/Auth.jsx";
-import Home from "./pages/Home.jsx";
-import AdminLogin from "./admin/AdminLogin.jsx";
-import Admin from "./admin/Admin.jsx";
+import { supabase, configured, APP } from "./lib.js";
+
+// Two separate sites are built from this code (see vite.config.js):
+//   client → /therapy-booking/        admin → /therapy-booking/admin/
+// Each keeps its own sign-in, so they never interfere with each other.
+// each site only ships its own screens
+const isAdmin = APP === "admin";
+const Login = isAdmin ? null : lazy(() => import("./pages/Auth.jsx").then((m) => ({ default: m.Login })));
+const Register = isAdmin ? null : lazy(() => import("./pages/Auth.jsx").then((m) => ({ default: m.Register })));
+const Home = isAdmin ? null : lazy(() => import("./pages/Home.jsx"));
+const AdminLogin = isAdmin ? lazy(() => import("./admin/AdminLogin.jsx")) : null;
+const Admin = isAdmin ? lazy(() => import("./admin/Admin.jsx")) : null;
+
+// old links of the form ".../#/admin" now go to the admin site
+if (APP === "client" && window.location.hash.startsWith("#/admin")) {
+  window.location.replace(window.location.pathname.replace(/\/?$/, "/") + "admin/");
+}
+if (APP === "admin") document.title = "אדוות - ניהול תורים";
 
 function useHashRoute() {
   const get = () => window.location.hash.replace(/^#/, "") || "/";
@@ -18,6 +31,8 @@ function useHashRoute() {
   }, []);
   return route;
 }
+
+const Spinner = () => <div className="center-load"><span className="spinner" /></div>;
 
 function App() {
   const route = useHashRoute();
@@ -37,20 +52,19 @@ function App() {
     return () => sub.subscription.unsubscribe();
   }, []);
 
-  // role is tied to the user it was computed for, so a sign-out/switch never renders a stale role
-  const [roleFor, setRoleFor] = useState({ uid: null, role: null });
+  // ok = this signed-in user belongs on this site (an admin on the admin site, a client on the client site)
+  const [check, setCheck] = useState({ uid: null, ok: null });
   const uid = session?.user?.id ?? null;
-  const role = session === null ? "none" : roleFor.uid === uid ? roleFor.role : null;
+  const ok = session === null ? false : check.uid === uid ? check.ok : null;
 
   useEffect(() => {
     if (!uid) return;
     let alive = true;
     (async () => {
-      const { data: isAdmin } = await supabase.rpc("is_admin");
-      if (!alive) return;
-      if (isAdmin) return setRoleFor({ uid, role: "admin" });
-      const { data: prof } = await supabase.from("profiles").select("id").eq("id", uid).maybeSingle();
-      if (alive) setRoleFor({ uid, role: prof ? "client" : "none" });
+      let res;
+      if (APP === "admin") res = (await supabase.rpc("is_admin")).data === true;
+      else res = Boolean((await supabase.from("profiles").select("id").eq("id", uid).maybeSingle()).data);
+      if (alive) setCheck({ uid, ok: res });
     })();
     return () => { alive = false; };
   }, [uid]);
@@ -58,38 +72,16 @@ function App() {
   if (!configured) {
     return <div className="center-load"><div className="card">חסרות הגדרות חיבור (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY).</div></div>;
   }
-  if (session === undefined || (session && role === null)) {
-    return <div className="center-load"><span className="spinner" /></div>;
-  }
+  if (session === undefined || (session && ok === null)) return <Spinner />;
 
-  const isAdminRoute = route.startsWith("/admin");
   let page;
-  if (isAdminRoute) {
-    page = role === "admin" ? <Admin /> : <AdminLogin wrongRole={session && role !== "admin"} />;
-  } else if (role === "client") {
-    page = <Home />;
-  } else if (role === "admin") {
-    // an admin opening the client link: say so clearly instead of silently showing the admin panel
-    page = (
-      <div className="auth-panel" style={{ minHeight: "100vh" }}>
-        <div className="auth-form card" style={{ textAlign: "center" }}>
-          <div style={{ display: "flex", justifyContent: "center", marginBottom: 18 }}><Logo /></div>
-          <h2>את/ה מחובר/ת כמנהל/ת</h2>
-          <p className="lead" style={{ marginTop: 8 }}>זה הקישור של המטופלים. כדי לראות את המערכת כמטופל/ת צריך להתנתק קודם מחשבון הניהול.</p>
-          <div className="grid" style={{ gap: 10 }}>
-            <a className="btn btn-block" href="#/admin">למערכת הניהול</a>
-            <button className="btn btn-ghost btn-block" onClick={() => signOutTo("#/")}>התנתקות וכניסה כמטופל/ת</button>
-          </div>
-        </div>
-      </div>
-    );
-  } else {
-    page = route === "/register" ? <Register /> : <Login />;
-  }
+  if (APP === "admin") page = ok ? <Admin /> : <AdminLogin wrongRole={Boolean(session)} />;
+  else if (ok) page = <Home />;
+  else page = route === "/register" ? <Register /> : <Login />;
 
   return (
-    <AppCtx.Provider value={{ session, role, notify }}>
-      {page}
+    <AppCtx.Provider value={{ session, notify }}>
+      <Suspense fallback={<Spinner />}>{page}</Suspense>
       {toast && <div className="toast" role="status">{toast}</div>}
     </AppCtx.Provider>
   );
