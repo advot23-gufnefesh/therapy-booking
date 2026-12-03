@@ -45,7 +45,7 @@ Deno.serve(async (req) => {
 
     const { data: isAdminRow } = await admin.from("admins").select("user_id").eq("user_id", u.user.id).maybeSingle();
     const { data: b } = await admin.from("bookings")
-      .select("id, client_id, confirmation_sent_at, slots(starts_at, ends_at, therapists(name)), profiles(first_name, last_name, email)")
+      .select("id, client_id, confirmation_sent_at, slots(starts_at, ends_at, therapists(name, gender)), profiles(first_name, last_name, email), treatment_types(name)")
       .eq("id", booking_id).maybeSingle();
 
     // A client may only trigger an email for their own booking.
@@ -53,7 +53,10 @@ Deno.serve(async (req) => {
     if (b.confirmation_sent_at && !(isAdminRow && force)) return reply(200, { already_sent: true });
 
     // deno-lint-ignore no-explicit-any
-    const slot = b.slots as any, prof = b.profiles as any;
+    const slot = b.slots as any, prof = b.profiles as any, treatment = (b.treatment_types as any)?.name as string | undefined;
+    const g = slot.therapists.gender;
+    const tLabel = g === "male" ? "מטפל" : g === "female" ? "מטפלת" : "מטפל/ת";
+    const payUrl = "https://www.peach-in.com/cmp/wW7Pnuhjg";
     const clinic = "אדוות - ארגון משפחות הפצועים";
     const logo = "https://advot23-gufnefesh.github.io/therapy-booking/logo-wide.png";
     const date = fmt(slot.starts_at, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
@@ -69,8 +72,11 @@ Deno.serve(async (req) => {
 <table cellpadding="0" cellspacing="0" style="width:100%;background:#f2f6fa;border-radius:12px;padding:16px 20px;border-right:4px solid #0d5c9e">
 <tr><td style="padding:6px 0;color:#5f7286">תאריך</td><td style="padding:6px 0;font-weight:bold">${esc(date)}</td></tr>
 <tr><td style="padding:6px 0;color:#5f7286">שעה</td><td style="padding:6px 0;font-weight:bold">${esc(time)}</td></tr>
-<tr><td style="padding:6px 0;color:#5f7286">מטפל/ת</td><td style="padding:6px 0;font-weight:bold">${esc(slot.therapists.name)}</td></tr>
+<tr><td style="padding:6px 0;color:#5f7286">${tLabel}</td><td style="padding:6px 0;font-weight:bold">${esc(slot.therapists.name)}</td></tr>
+${treatment ? `<tr><td style="padding:6px 0;color:#5f7286">סוג טיפול</td><td style="padding:6px 0;font-weight:bold">${esc(treatment)}</td></tr>` : ""}
 </table>
+<table cellpadding="0" cellspacing="0" style="margin:24px 0 0"><tr><td style="background:#1d9bd8;border-radius:10px">
+<a href="${payUrl}" style="display:inline-block;padding:12px 22px;color:#ffffff;font-weight:bold;text-decoration:none;font-size:16px">לתשלום עבור הטיפול</a></td></tr></table>
 <p style="margin:20px 0 0;color:#5f7286;font-size:14px">ביטול אפשרי דרך האתר עד 24 שעות לפני מועד הפגישה.</p>
 <p style="margin:24px 0 0;font-size:14px;color:#5f7286">${esc(clinic)}</p>
 </td></tr></table></td></tr></table></body></html>`;
@@ -84,7 +90,7 @@ Deno.serve(async (req) => {
       to: prof.email,
       subject: `אישור תור – ${date} ${fmt(slot.starts_at, { hour: "2-digit", minute: "2-digit" })}`,
       html,
-      text: `שלום ${prof.first_name}, התור שלך נקבע: ${date}, ${time}, מטפל/ת: ${slot.therapists.name}.`,
+      text: `שלום ${prof.first_name}, התור שלך נקבע: ${date}, ${time}, ${tLabel}: ${slot.therapists.name}${treatment ? `, ${treatment}` : ""}. לתשלום: ${payUrl}`,
     });
 
     await admin.from("bookings").update({ confirmation_sent_at: new Date().toISOString() }).eq("id", booking_id);

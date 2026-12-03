@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { supabase, fmtTime, fmtWeekday, fmtDateShort, localKey, addDays, israelToDate, weekStartKey, errText } from "../lib.js";
+import { supabase, fmtTime, fmtWeekday, fmtDateShort, localKey, addDays, israelToDate, weekStartKey, errText, therapistWord } from "../lib.js";
 import { useApp } from "../ctx.jsx";
 
 const DAY_NAMES = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
@@ -7,50 +7,118 @@ const DAY_NAMES = ["ראשון", "שני", "שלישי", "רביעי", "חמיש
 export default function Schedule() {
   const { notify } = useApp();
   const [therapists, setTherapists] = useState(null);
-  const loadT = useCallback(async () => {
-    const { data } = await supabase.from("therapists").select("*").order("created_at");
-    setTherapists(data ?? []);
+  const [types, setTypes] = useState([]);
+  const [links, setLinks] = useState([]);
+
+  const load = useCallback(async () => {
+    const [t, ty, l] = await Promise.all([
+      supabase.from("therapists").select("*").order("created_at"),
+      supabase.from("treatment_types").select("*").order("name"),
+      supabase.from("therapist_treatments").select("therapist_id, treatment_type_id"),
+    ]);
+    setTherapists(t.data ?? []); setTypes(ty.data ?? []); setLinks(l.data ?? []);
   }, []);
-  useEffect(() => { loadT(); }, [loadT]);
+  useEffect(() => { load(); }, [load]);
+
+  const run = async (promise, okMsg) => {
+    const { error } = await promise;
+    if (error) { notify(errText(error)); return false; }
+    if (okMsg) notify(okMsg);
+    load(); return true;
+  };
 
   const addTherapist = async (e) => {
     e.preventDefault();
-    const fd = new FormData(e.currentTarget);
+    const form = e.currentTarget, fd = new FormData(form);
     const name = String(fd.get("name")).trim();
     if (!name) return;
-    const { error } = await supabase.from("therapists").insert({ name, title: String(fd.get("title")).trim() || null });
-    if (error) return notify(errText(error));
-    e.currentTarget.reset(); loadT(); notify("המטפל/ת נוספ/ה");
+    const ok = await run(supabase.from("therapists").insert({
+      name, title: String(fd.get("title")).trim() || null, gender: fd.get("gender") || null }), "נוסף/ה בהצלחה");
+    if (ok) form.reset();
   };
-  const toggle = async (t) => {
-    const { error } = await supabase.from("therapists").update({ active: !t.active }).eq("id", t.id);
-    if (error) return notify(errText(error));
-    loadT();
+  const addType = async (e) => {
+    e.preventDefault();
+    const form = e.currentTarget, name = String(new FormData(form).get("type")).trim();
+    if (!name) return;
+    if (await run(supabase.from("treatment_types").insert({ name }), "סוג הטיפול נוסף")) form.reset();
   };
+  const offers = (tid, typeId) => links.some((l) => l.therapist_id === tid && l.treatment_type_id === typeId);
+  const toggleOffer = (tid, typeId) => run(offers(tid, typeId)
+    ? supabase.from("therapist_treatments").delete().eq("therapist_id", tid).eq("treatment_type_id", typeId)
+    : supabase.from("therapist_treatments").insert({ therapist_id: tid, treatment_type_id: typeId }));
+
+  const activeTypes = types.filter((t) => t.active);
 
   return (
     <div className="grid grid-2">
-      <section className="card" style={{ alignSelf: "start" }}>
-        <div className="card-head"><h2>מטפלים</h2></div>
-        <form onSubmit={addTherapist} className="row-2" style={{ alignItems: "end", marginBottom: 12 }}>
-          <div className="field" style={{ margin: 0 }}><label htmlFor="tn">שם</label><input id="tn" name="name" className="input" required maxLength={80} /></div>
-          <div className="field" style={{ margin: 0 }}><label htmlFor="tt">תפקיד (רשות)</label><input id="tt" name="title" className="input" maxLength={80} /></div>
-          <button className="btn" style={{ gridColumn: "1 / -1" }}>הוספת מטפל/ת</button>
-        </form>
-        {therapists === null ? <div className="empty"><span className="spinner" /></div>
-          : therapists.length === 0 ? <div className="empty">עוד לא נוספו מטפלים.</div>
-          : <ul className="history">
-              {therapists.map((t) => (
+      <div className="grid" style={{ alignContent: "start" }}>
+        <section className="card">
+          <div className="card-head"><h2>סוגי טיפול</h2><span className="muted small">{activeTypes.length} פעילים</span></div>
+          <form onSubmit={addType} className="inline-actions" style={{ marginBottom: 12, flexWrap: "nowrap" }}>
+            <input name="type" className="input" placeholder="לדוגמה: טיפול רגשי, טיפול זוגי" maxLength={60} required aria-label="שם סוג הטיפול" />
+            <button className="btn">הוספה</button>
+          </form>
+          {types.length === 0 ? <div className="empty">עוד לא הוגדרו סוגי טיפול.</div> : (
+            <ul className="history">
+              {types.map((t) => (
                 <li key={t.id}>
-                  <div><div style={{ fontWeight: 600 }}>{t.name}</div>{t.title && <div className="muted small">{t.title}</div>}</div>
+                  <span style={{ fontWeight: 600, opacity: t.active ? 1 : .5 }}>{t.name}</span>
                   <span className="inline-actions">
-                    <span className={`badge ${t.active ? "b-ok" : "b-neutral"}`}>{t.active ? "פעיל/ה" : "מוסתר/ת"}</span>
-                    <button className="btn btn-quiet btn-sm" onClick={() => toggle(t)}>{t.active ? "הסתרה" : "הפעלה"}</button>
+                    {!t.active && <span className="badge b-neutral">מוסתר</span>}
+                    <button className="btn btn-quiet btn-sm" onClick={() => run(supabase.from("treatment_types").update({ active: !t.active }).eq("id", t.id))}>
+                      {t.active ? "הסתרה" : "הפעלה"}</button>
                   </span>
                 </li>
               ))}
-            </ul>}
-      </section>
+            </ul>
+          )}
+        </section>
+
+        <section className="card">
+          <div className="card-head"><h2>מטפלים</h2></div>
+          <form onSubmit={addTherapist} style={{ marginBottom: 12 }}>
+            <div className="row-2">
+              <div className="field"><label htmlFor="tn">שם</label><input id="tn" name="name" className="input" required maxLength={80} /></div>
+              <div className="field"><label htmlFor="tg">מגדר</label>
+                <select id="tg" name="gender" className="input" defaultValue="" required>
+                  <option value="" disabled>בחירה</option><option value="female">אישה</option><option value="male">גבר</option>
+                </select></div>
+            </div>
+            <div className="field"><label htmlFor="tt">תפקיד (רשות)</label><input id="tt" name="title" className="input" maxLength={80} /></div>
+            <button className="btn btn-block">הוספה</button>
+          </form>
+          {therapists === null ? <div className="empty"><span className="spinner" /></div>
+            : therapists.length === 0 ? <div className="empty">עוד לא נוספו מטפלים.</div>
+            : <div className="agenda">
+                {therapists.map((t) => (
+                  <div key={t.id} className="therapist-card" style={{ opacity: t.active ? 1 : .6 }}>
+                    <div className="therapist-row">
+                      <div>
+                        <div style={{ fontWeight: 600 }}>{t.name}</div>
+                        <div className="muted small">{[therapistWord(t.gender), t.title].filter(Boolean).join(" · ")}</div>
+                      </div>
+                      <span className="inline-actions">
+                        <select className="input input-sm" value={t.gender ?? ""} aria-label={`מגדר של ${t.name}`}
+                          onChange={(e) => run(supabase.from("therapists").update({ gender: e.target.value || null }).eq("id", t.id))}>
+                          <option value="">מגדר לא הוגדר</option><option value="female">אישה</option><option value="male">גבר</option>
+                        </select>
+                        <button className="btn btn-quiet btn-sm" onClick={() => run(supabase.from("therapists").update({ active: !t.active }).eq("id", t.id))}>
+                          {t.active ? "הסתרה" : "הפעלה"}</button>
+                      </span>
+                    </div>
+                    {activeTypes.length > 0 && (
+                      <div className="filters" style={{ margin: "10px 0 0" }} role="group" aria-label={`סוגי טיפול של ${t.name}`}>
+                        {activeTypes.map((ty) => (
+                          <button key={ty.id} className="chip chip-sm" aria-pressed={offers(t.id, ty.id)} onClick={() => toggleOffer(t.id, ty.id)}>
+                            {offers(t.id, ty.id) ? "✓ " : "+ "}{ty.name}</button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>}
+        </section>
+      </div>
       <SlotsEditor therapists={(therapists ?? []).filter((t) => t.active)} />
     </div>
   );

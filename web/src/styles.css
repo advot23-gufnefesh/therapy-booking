@@ -270,3 +270,12 @@ table.t { width: 100%; border-collapse: collapse; font-size: 15px; }
   .logo-chip img { height: 32px; }
   .brand .sub { display: none; }
 }
+
+.therapist-card { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--paper); }
+.therapist-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.input-sm { padding: 6px 10px; font-size: 14px; width: auto; }
+.chip-sm { padding: 4px 10px; font-size: 13px; }
+.chip[aria-pressed="true"].chip-sm { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+.pay-box { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 14px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--accent-soft); }
+.btn-pay { background: var(--accent); color: #fff; }
+.type-tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--brand-soft); color: var(--brand); font-weight: 600; }

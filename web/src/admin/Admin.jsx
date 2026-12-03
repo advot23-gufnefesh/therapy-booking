@@ -160,7 +160,7 @@ function CalendarTab() {
           : <div className="agenda">
               {dayRows.map((r) => (
                 <div className="agenda-item" key={r.booking_id}>
-                  <div><div className="time tnum">{fmtTime(r.starts_at)}–{fmtTime(r.ends_at)}</div><div className="muted small">{r.therapist_name}</div></div>
+                  <div><div className="time tnum">{fmtTime(r.starts_at)}–{fmtTime(r.ends_at)}</div><div className="muted small">{r.therapist_name}</div>{r.treatment_name && <span className="type-tag">{r.treatment_name}</span>}</div>
                   <div>
                     <div style={{ fontWeight: 600 }}>{r.first_name} {r.last_name}</div>
                     <div className="muted small tnum" dir="ltr" style={{ textAlign: "right" }}>{phoneDisplay(r.phone)}</div>
@@ -205,13 +205,13 @@ function BookingsTab() {
       {list === null ? <div className="empty"><span className="spinner" /></div>
         : list.length === 0 ? <div className="empty">אין הזמנות בטווח הזה.</div>
         : <div className="table-wrap"><table className="t">
-            <thead><tr><th>מועד</th><th>מטופל/ת</th><th>מטפל/ת</th><th>מייל אישור</th><th>נוכחות</th><th></th></tr></thead>
+            <thead><tr><th>מועד</th><th>מטופל/ת</th><th>מטפל/ת וסוג טיפול</th><th>מייל אישור</th><th>נוכחות</th><th></th></tr></thead>
             <tbody>
               {list.map((r) => (
                 <tr key={r.booking_id}>
                   <td className="tnum" style={{ whiteSpace: "nowrap" }}>{fmtDateShort(r.starts_at)} · {fmtTime(r.starts_at)}</td>
                   <td><div style={{ fontWeight: 600 }}>{r.first_name} {r.last_name}</div><div className="muted small tnum">{phoneDisplay(r.phone)}</div></td>
-                  <td>{r.therapist_name}</td>
+                  <td>{r.therapist_name}{r.treatment_name && <div><span className="type-tag">{r.treatment_name}</span></div>}</td>
                   <td><MailCell row={r} onSent={load} /></td>
                   <td><AttendanceToggle row={r} onChange={(v) => setRows((rs) => rs.map((x) => (x.booking_id === r.booking_id ? { ...x, attendance: v } : x)))} /></td>
                   <td className="actions">

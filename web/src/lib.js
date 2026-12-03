@@ -9,6 +9,9 @@ export const supabase = configured
   : null;
 
 export const TZ = "Asia/Jerusalem";
+export const PAYMENT_URL = "https://www.peach-in.com/cmp/wW7Pnuhjg";
+// "מטפל" / "מטפלת" / "מטפל/ת" by gender
+export const therapistWord = (g) => (g === "male" ? "מטפל" : g === "female" ? "מטפלת" : "מטפל/ת");
 const f = (opts) => new Intl.DateTimeFormat("he-IL", { timeZone: TZ, ...opts });
 export const fmtTime = (d) => f({ hour: "2-digit", minute: "2-digit" }).format(new Date(d));
 export const fmtDate = (d) => f({ day: "numeric", month: "long" }).format(new Date(d));
@@ -70,6 +73,9 @@ const MESSAGES = {
   WEEK_LIMIT: "כבר יש לך פגישה בשבוע הזה. אפשר לקבוע פגישה אחת בשבוע.",
   CANNOT_CANCEL: "אפשר לבטל עד 24 שעות לפני מועד הפגישה.",
   NOT_AUTHORIZED: "אין הרשאה לפעולה זו.",
+  TREATMENT_REQUIRED: "יש לבחור סוג טיפול.",
+  INVALID_TREATMENT: "סוג הטיפול שנבחר אינו זמין אצל המטפל/ת הזה/ו.",
+  duplicate: "השם הזה כבר קיים ברשימה.",
 };
 export function errText(e) {
   const code = typeof e === "string" ? e : e?.error ?? e?.message ?? "";
