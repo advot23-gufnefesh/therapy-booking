@@ -51,8 +51,11 @@ async function log(kind: string, keys: string[], success: boolean) {
   await admin.from("auth_attempts").insert(keys.map((key) => ({ kind, key, success })));
 }
 
-async function issueToken(email: string) {
-  const { data, error } = await admin.auth.admin.generateLink({ type: "magiclink", email });
+// Always resolve the login email from the auth user itself (by id), never from editable profile data.
+async function issueToken(userId: string) {
+  const { data: u, error: uErr } = await admin.auth.admin.getUserById(userId);
+  if (uErr || !u?.user?.email) throw uErr ?? new Error("user");
+  const { data, error } = await admin.auth.admin.generateLink({ type: "magiclink", email: u.user.email });
   if (error || !data?.properties?.hashed_token) throw error ?? new Error("link");
   return data.properties.hashed_token;
 }
@@ -80,13 +83,13 @@ Deno.serve(async (req) => {
         return reply(429, { error: "TOO_MANY_ATTEMPTS", retry_minutes: WINDOW_MIN });
       }
       const { data: prof } = await admin.from("profiles")
-        .select("email, first_name, last_name").eq("phone", phone).maybeSingle();
+        .select("id, first_name, last_name").eq("phone", phone).maybeSingle();
       if (!prof || !sameName(prof.first_name, first) || !sameName(prof.last_name, last)) {
         await log("login", ["ip:" + ip, "phone:" + phone], false);
         return reply(401, { error: "INVALID_CREDENTIALS" });
       }
       await log("login", ["phone:" + phone], true);
-      return reply(200, { token_hash: await issueToken(prof.email) });
+      return reply(200, { token_hash: await issueToken(prof.id) });
     }
 
     if (action === "register") {
@@ -116,7 +119,7 @@ Deno.serve(async (req) => {
         await admin.auth.admin.deleteUser(created.user.id);
         return reply(409, { error: pErr.code === "23505" ? "PHONE_EXISTS" : "INVALID_INPUT" });
       }
-      return reply(200, { token_hash: await issueToken(email) });
+      return reply(200, { token_hash: await issueToken(created.user.id) });
     }
 
     return reply(400, { error: "BAD_REQUEST" });
