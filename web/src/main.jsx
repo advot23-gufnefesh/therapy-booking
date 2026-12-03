@@ -22,7 +22,6 @@ function useHashRoute() {
 function App() {
   const route = useHashRoute();
   const [session, setSession] = useState(undefined);
-  const [role, setRole] = useState(null); // 'client' | 'admin' | 'none'
   const [toast, setToast] = useState(null);
 
   const notify = useCallback((msg) => {
@@ -38,18 +37,23 @@ function App() {
     return () => sub.subscription.unsubscribe();
   }, []);
 
+  // role is tied to the user it was computed for, so a sign-out/switch never renders a stale role
+  const [roleFor, setRoleFor] = useState({ uid: null, role: null });
+  const uid = session?.user?.id ?? null;
+  const role = session === null ? "none" : roleFor.uid === uid ? roleFor.role : null;
+
   useEffect(() => {
-    if (!session) { setRole(session === null ? "none" : null); return; }
+    if (!uid) return;
     let alive = true;
     (async () => {
       const { data: isAdmin } = await supabase.rpc("is_admin");
       if (!alive) return;
-      if (isAdmin) return setRole("admin");
-      const { data: prof } = await supabase.from("profiles").select("id").eq("id", session.user.id).maybeSingle();
-      if (alive) setRole(prof ? "client" : "none");
+      if (isAdmin) return setRoleFor({ uid, role: "admin" });
+      const { data: prof } = await supabase.from("profiles").select("id").eq("id", uid).maybeSingle();
+      if (alive) setRoleFor({ uid, role: prof ? "client" : "none" });
     })();
     return () => { alive = false; };
-  }, [session?.user?.id]);
+  }, [uid]);
 
   if (!configured) {
     return <div className="center-load"><div className="card">חסרות הגדרות חיבור (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY).</div></div>;

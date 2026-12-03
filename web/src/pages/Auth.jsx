@@ -1,12 +1,12 @@
 import React, { useState } from "react";
 import { callAuth, errText } from "../lib.js";
-import { Logo } from "../ctx.jsx";
+import { LOGO_SRC } from "../ctx.jsx";
 
 function AuthLayout({ children }) {
   return (
     <div className="auth-wrap">
       <aside className="auth-art">
-        <div className="brand" style={{ color: "inherit" }}><Logo />זימון תורים</div>
+        <div className="auth-logo"><img src={LOGO_SRC} alt="אדוות – ארגון משפחות הפצועים" /></div>
         <div>
           <h1>הזמן שלך, בקצב שלך.</h1>
           <p>קובעים פגישה שבועית בכמה לחיצות, מקבלים אישור למייל, ורואים בדיוק כמה זמן נשאר עד הפגישה הבאה.</p>

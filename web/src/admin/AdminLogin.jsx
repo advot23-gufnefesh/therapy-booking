@@ -18,7 +18,7 @@ export default function AdminLogin({ wrongRole }) {
   return (
     <div className="auth-panel" style={{ minHeight: "100vh" }}>
       <form className="auth-form card" onSubmit={submit}>
-        <div className="brand" style={{ marginBottom: 20 }}><Logo />ניהול המערכת</div>
+        <div className="brand" style={{ marginBottom: 20 }}><Logo /><span className="sub">ניהול המערכת</span></div>
         <h2>כניסת מנהל</h2>
         <p className="lead">גישה למנהלי המערכת בלבד.</p>
         {wrongRole && (

@@ -5,12 +5,13 @@ export const AppCtx = createContext(null);
 export const useApp = () => useContext(AppCtx);
 export const go = (path) => { window.location.hash = path; };
 
-export function Logo() {
+const BASE = import.meta.env.BASE_URL;
+export const LOGO_SRC = `${BASE}logo-wide.png`;
+
+export function Logo({ height }) {
   return (
-    <span className="brand-mark" aria-hidden="true">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-        <path d="M12 21c-4.5-2.6-8-6-8-10a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 11c0 4-3.5 7.4-8 10z" />
-      </svg>
+    <span className="logo-chip">
+      <img src={LOGO_SRC} alt="אדוות – ארגון משפחות הפצועים" style={height ? { height } : undefined} />
     </span>
   );
 }
@@ -18,7 +19,7 @@ export function Logo() {
 export function TopBar({ title = "זימון תורים", children }) {
   return (
     <header className="topbar">
-      <a className="brand" href="#/"><Logo />{title}</a>
+      <a className="brand" href="#/"><Logo /><span className="sub">{title}</span></a>
       <div className="topbar-actions">
         {children}
         <button className="btn btn-quiet btn-sm" onClick={() => supabase.auth.signOut()}>התנתקות</button>
