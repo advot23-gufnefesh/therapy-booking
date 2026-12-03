@@ -2,7 +2,6 @@
 // Secrets (set in Supabase → Edge Functions → Secrets, never in git):
 //   GMAIL_USER          the sending address
 //   GMAIL_APP_PASSWORD  a Google "App password" for that account
-//   CLINIC_NAME         optional, shown in the email
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import nodemailer from "npm:nodemailer@6.9.16";
 
@@ -55,23 +54,25 @@ Deno.serve(async (req) => {
 
     // deno-lint-ignore no-explicit-any
     const slot = b.slots as any, prof = b.profiles as any;
-    const clinic = Deno.env.get("CLINIC_NAME") ?? "הקליניקה";
+    const clinic = "אדוות - ארגון משפחות הפצועים";
+    const logo = "https://advot23-gufnefesh.github.io/therapy-booking/logo-wide.png";
     const date = fmt(slot.starts_at, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
     const time = `${fmt(slot.starts_at, { hour: "2-digit", minute: "2-digit" })}–${fmt(slot.ends_at, { hour: "2-digit", minute: "2-digit" })}`;
 
-    const html = `<!doctype html><html dir="rtl" lang="he"><body style="margin:0;background:#f4f1ea;font-family:Arial,Helvetica,sans-serif;color:#1f2a24">
+    const html = `<!doctype html><html dir="rtl" lang="he"><body style="margin:0;background:#f2f6fa;font-family:Arial,Helvetica,sans-serif;color:#14263a">
 <table width="100%" cellpadding="0" cellspacing="0" style="padding:32px 12px"><tr><td align="center">
-<table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#fffdf8;border-radius:16px;overflow:hidden;border:1px solid #e6e0d3">
-<tr><td style="background:#22473a;color:#f4f1ea;padding:28px 32px;font-size:22px;font-weight:bold">${esc(clinic)}</td></tr>
+<table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #dbe4ed">
+<tr><td align="center" style="padding:24px 32px 18px;border-bottom:4px solid #0d5c9e"><img src="${logo}" alt="${esc(clinic)}" width="200" style="display:block;width:200px;max-width:100%;height:auto;border:0"></td></tr>
 <tr><td style="padding:32px;font-size:16px;line-height:1.7">
 <p style="margin:0 0 12px">שלום ${esc(prof.first_name)},</p>
 <p style="margin:0 0 20px">התור שלך נקבע בהצלחה. אלה הפרטים:</p>
-<table cellpadding="0" cellspacing="0" style="width:100%;background:#f4f1ea;border-radius:12px;padding:16px 20px">
-<tr><td style="padding:6px 0;color:#6b7a70">תאריך</td><td style="padding:6px 0;font-weight:bold">${esc(date)}</td></tr>
-<tr><td style="padding:6px 0;color:#6b7a70">שעה</td><td style="padding:6px 0;font-weight:bold">${esc(time)}</td></tr>
-<tr><td style="padding:6px 0;color:#6b7a70">מטפל/ת</td><td style="padding:6px 0;font-weight:bold">${esc(slot.therapists.name)}</td></tr>
+<table cellpadding="0" cellspacing="0" style="width:100%;background:#f2f6fa;border-radius:12px;padding:16px 20px;border-right:4px solid #0d5c9e">
+<tr><td style="padding:6px 0;color:#5f7286">תאריך</td><td style="padding:6px 0;font-weight:bold">${esc(date)}</td></tr>
+<tr><td style="padding:6px 0;color:#5f7286">שעה</td><td style="padding:6px 0;font-weight:bold">${esc(time)}</td></tr>
+<tr><td style="padding:6px 0;color:#5f7286">מטפל/ת</td><td style="padding:6px 0;font-weight:bold">${esc(slot.therapists.name)}</td></tr>
 </table>
-<p style="margin:20px 0 0;color:#6b7a70;font-size:14px">ביטול אפשרי דרך האתר עד 24 שעות לפני מועד הפגישה.</p>
+<p style="margin:20px 0 0;color:#5f7286;font-size:14px">ביטול אפשרי דרך האתר עד 24 שעות לפני מועד הפגישה.</p>
+<p style="margin:24px 0 0;font-size:14px;color:#5f7286">${esc(clinic)}</p>
 </td></tr></table></td></tr></table></body></html>`;
 
     const transporter = nodemailer.createTransport({

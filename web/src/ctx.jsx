@@ -11,7 +11,7 @@ export const LOGO_SRC = `${BASE}logo-wide.png`;
 export function Logo({ height }) {
   return (
     <span className="logo-chip">
-      <img src={LOGO_SRC} alt="אדוות – ארגון משפחות הפצועים" style={height ? { height } : undefined} />
+      <img src={LOGO_SRC} alt="אדוות - ארגון משפחות הפצועים" style={height ? { height } : undefined} />
     </span>
   );
 }
