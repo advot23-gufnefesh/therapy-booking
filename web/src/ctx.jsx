@@ -1,5 +1,5 @@
 import React, { createContext, useContext } from "react";
-import { supabase } from "./lib.js";
+import { signOutTo } from "./lib.js";
 
 export const AppCtx = createContext(null);
 export const useApp = () => useContext(AppCtx);
@@ -22,7 +22,7 @@ export function TopBar({ title = "זימון תורים", children }) {
       <a className="brand" href="#/"><Logo /><span className="sub">{title}</span></a>
       <div className="topbar-actions">
         {children}
-        <button className="btn btn-quiet btn-sm" onClick={() => supabase.auth.signOut()}>התנתקות</button>
+        <button className="btn btn-quiet btn-sm" onClick={() => signOutTo(window.location.hash.startsWith("#/admin") ? "#/admin" : "#/")}>התנתקות</button>
       </div>
     </header>
   );

@@ -8,6 +8,14 @@ export const supabase = configured
   ? createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "booking-auth" } })
   : null;
 
+// Sign out that always works: clears the local session even if the network call fails, then reloads to `target`.
+export async function signOutTo(target = "#/") {
+  try { await supabase.auth.signOut({ scope: "local" }); } catch {}
+  try { localStorage.removeItem("booking-auth"); sessionStorage.removeItem("admin-tab"); } catch {}
+  window.location.replace(window.location.pathname + window.location.search + target);
+  window.location.reload();
+}
+
 export const TZ = "Asia/Jerusalem";
 export const PAYMENT_URL = "https://www.peach-in.com/cmp/wW7Pnuhjg";
 // "מטפל" / "מטפלת" / "מטפל/ת" by gender
