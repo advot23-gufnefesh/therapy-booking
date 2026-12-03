@@ -5,3 +5,6 @@ verify_jwt = false   # does its own validation + rate limiting
 
 [functions.send-confirmation]
 verify_jwt = true
+
+[functions.admin-delete-client]
+verify_jwt = true

@@ -230,9 +230,23 @@ function BookingsTab() {
 
 // ------------------------------------------------------------------ clients
 function ClientsTab() {
+  const { notify } = useApp();
   const [rows, setRows] = useState(null);
   const [q, setQ] = useState("");
-  useEffect(() => { supabase.rpc("admin_clients").then(({ data }) => setRows(data ?? [])); }, []);
+  const [toDelete, setToDelete] = useState(null);
+  const [confirmText, setConfirmText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => supabase.rpc("admin_clients").then(({ data }) => setRows(data ?? [])), []);
+  useEffect(() => { load(); }, [load]);
+
+  const remove = async () => {
+    setBusy(true);
+    const { error } = await supabase.functions.invoke("admin-delete-client", { body: { client_id: toDelete.id } });
+    setBusy(false);
+    if (error) return notify("המחיקה נכשלה. נסו שוב.");
+    notify(`${toDelete.first_name} ${toDelete.last_name} נמחק/ה מהמערכת`);
+    setToDelete(null); load();
+  };
   const list = (rows ?? []).filter((r) => {
     const s = q.trim().toLowerCase();
     return !s || `${r.first_name} ${r.last_name} ${r.email} ${phoneDisplay(r.phone)}`.toLowerCase().includes(s);
@@ -262,12 +276,38 @@ function ClientsTab() {
                     <td>{rate === null ? <span className="muted">—</span> : (
                       <span className="inline-actions"><span className="bar"><span style={{ width: `${rate}%` }} /></span><span className="tnum small">{rate}%</span></span>
                     )}</td>
-                    <td className="actions"><WhatsApp phone={r.phone} name={r.first_name} /></td>
+                    <td className="actions">
+                      <span className="inline-actions">
+                        <WhatsApp phone={r.phone} name={r.first_name} />
+                        <button className="btn btn-danger btn-sm" onClick={() => { setConfirmText(""); setToDelete(r); }}>מחיקה</button>
+                      </span>
+                    </td>
                   </tr>
                 );
               })}
             </tbody>
           </table></div>}
+
+      {toDelete && (
+        <Modal onClose={() => !busy && setToDelete(null)}>
+          <h2>מחיקת מטופל/ת</h2>
+          <p className="muted">הפעולה <strong>סופית ואי אפשר לבטל אותה.</strong> יימחקו החשבון, פרטי הקשר וכל ההזמנות וההיסטוריה של המטופל/ת.</p>
+          <div className="summary">
+            <div><span className="muted">שם</span><strong>{toDelete.first_name} {toDelete.last_name}</strong></div>
+            <div><span className="muted">טלפון</span><strong className="tnum" dir="ltr">{phoneDisplay(toDelete.phone)}</strong></div>
+            <div><span className="muted">פגישות במערכת</span><strong className="tnum">{toDelete.total}</strong></div>
+            {toDelete.next_at && <div><span className="muted">פגישה קרובה</span><strong className="tnum">{fmtDateShort(toDelete.next_at)} · {fmtTime(toDelete.next_at)}</strong></div>}
+          </div>
+          <div className="field" style={{ marginTop: 14 }}>
+            <label htmlFor="del-confirm">לאישור, הקלידו את המילה <strong>מחיקה</strong></label>
+            <input id="del-confirm" className="input" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} autoComplete="off" />
+          </div>
+          <div className="modal-actions">
+            <button className="btn btn-danger" onClick={remove} disabled={busy || confirmText.trim() !== "מחיקה"}>{busy ? <span className="spinner" /> : "מחיקה לצמיתות"}</button>
+            <button className="btn btn-ghost" onClick={() => setToDelete(null)} disabled={busy}>ביטול</button>
+          </div>
+        </Modal>
+      )}
     </section>
   );
 }
