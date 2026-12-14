@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { callAuth, errText } from "../lib.js";
 import { LOGO_SRC } from "../ctx.jsx";
 
@@ -56,8 +56,10 @@ export function Login() {
 }
 
 export function Register() {
+  const opened = useRef(Date.now());
   const { busy, error, submit } = useSubmit((fd) =>
-    callAuth({ action: "register", first_name: fd.get("first"), last_name: fd.get("last"), phone: fd.get("phone"), email: fd.get("email") }));
+    callAuth({ action: "register", first_name: fd.get("first"), last_name: fd.get("last"), phone: fd.get("phone"), email: fd.get("email"),
+      website: fd.get("website") ?? "", form_ms: Date.now() - opened.current }));
   return (
     <AuthLayout>
       <form className="auth-form" onSubmit={submit} noValidate>
@@ -73,7 +75,12 @@ export function Register() {
         <div className="field"><label htmlFor="email">אימייל</label>
           <input className="input" id="email" name="email" type="email" dir="ltr" autoComplete="email" placeholder="name@example.com" required maxLength={120} /></div>
         <div className="field"><label htmlFor="phone">מספר טלפון</label>
-          <input className="input" id="phone" name="phone" type="tel" dir="ltr" inputMode="tel" autoComplete="tel" placeholder="050-0000000" required maxLength={16} /></div>
+          <input className="input" id="phone" name="phone" type="tel" dir="ltr" inputMode="tel" autoComplete="tel" placeholder="050-0000000" required maxLength={16} />
+          <span className="muted small">מספר ישראלי בלבד</span></div>
+        {/* trap for bots: invisible to people, left empty by them */}
+        <div aria-hidden="true" style={{ position: "absolute", left: "-10000px", width: 1, height: 1, overflow: "hidden" }}>
+          <label htmlFor="website">אתר</label><input id="website" name="website" tabIndex={-1} autoComplete="off" />
+        </div>
         <button className="btn btn-block" disabled={busy}>{busy ? <span className="spinner" /> : "יצירת חשבון"}</button>
         <p className="auth-switch">כבר רשומים? <a href="#/">להתחברות</a></p>
       </form>

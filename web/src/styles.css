@@ -293,3 +293,5 @@ table.t { width: 100%; border-collapse: collapse; font-size: 15px; }
   background: none; border: none; cursor: pointer; font-size: 14px; font-weight: 600; }
 .cal-pop a:hover, .cal-pop button:hover { background: var(--surface-2); }
 .next-card .share-row .btn-ghost { color: var(--brand-ink); border-color: color-mix(in srgb, var(--brand-ink) 35%, transparent); }
+.org-wa { font-weight: 700; color: inherit; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.refund-list li { align-items: center; }

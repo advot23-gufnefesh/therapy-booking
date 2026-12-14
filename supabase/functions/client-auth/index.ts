@@ -7,7 +7,23 @@ const ALLOWED = (Deno.env.get("ALLOWED_ORIGINS") ?? "*").split(",").map((s) => s
 const WINDOW_MIN = 15;
 const MAX_FAILS_PER_PHONE = 5;
 const MAX_FAILS_PER_IP = 20;
-const MAX_REGISTER_PER_IP_HOUR = 5;
+const MAX_REGISTER_PER_IP_HOUR = 3;
+const MAX_REGISTER_PER_IP_DAY = 8;
+const MAX_REGISTER_GLOBAL_HOUR = 40;      // circuit breaker against a flood of fake accounts
+const MIN_FORM_MS = 3000;                 // humans take longer than this to fill the form
+// throw-away mailbox services (not exhaustive)
+const DISPOSABLE = new Set(["mailinator.com","guerrillamail.com","10minutemail.com","tempmail.com","temp-mail.org",
+  "yopmail.com","trashmail.com","sharklasers.com","getnada.com","dispostable.com","maildrop.cc","throwawaymail.com",
+  "fakeinbox.com","mintemail.com","mohmal.com","emailondeck.com","tempmailo.com","burnermail.io","moakt.com"]);
+
+// the email's domain must be able to receive mail (MX or A record)
+async function domainReceivesMail(domain: string): Promise<boolean> {
+  const look = (t: "MX" | "A") => Promise.race([
+    Deno.resolveDns(domain, t).then((r) => r.length > 0).catch(() => false),
+    new Promise<boolean>((res) => setTimeout(() => res(true), 2500)),   // DNS slow: don't block real users
+  ]);
+  return (await look("MX")) || (await look("A"));
+}
 
 function cors(req: Request) {
   const origin = req.headers.get("origin") ?? "";
@@ -26,10 +42,12 @@ const admin = createClient(
   { auth: { persistSession: false, autoRefreshToken: false } },
 );
 
+// Israeli numbers only: mobile 05x, landline 02/03/04/08/09, 07x (same rule as the database)
+const IL = "(5\\d{8}|[23489]\\d{7}|7[2-9]\\d{7})";
 function normalizePhone(p: unknown): string | null {
   const d = String(p ?? "").replace(/\D/g, "");
-  if (/^0\d{8,9}$/.test(d)) return "972" + d.slice(1);
-  if (/^972\d{8,9}$/.test(d)) return d;
+  if (new RegExp(`^0${IL}$`).test(d)) return "972" + d.slice(1);
+  if (new RegExp(`^972${IL}$`).test(d)) return d;
   return null;
 }
 const cleanName = (s: unknown) => String(s ?? "").trim().replace(/\s+/g, " ").slice(0, 50);
@@ -77,7 +95,8 @@ Deno.serve(async (req) => {
 
   try {
     if (action === "login") {
-      if (!first || !last || !phone) return reply(400, { error: "INVALID_INPUT" });
+      if (!first || !last) return reply(400, { error: "INVALID_INPUT" });
+      if (!phone) return reply(400, { error: "INVALID_PHONE" });
       if (await recentFails("login", "ip:" + ip, WINDOW_MIN) >= MAX_FAILS_PER_IP ||
           await recentFails("login", "phone:" + phone, WINDOW_MIN) >= MAX_FAILS_PER_PHONE) {
         return reply(429, { error: "TOO_MANY_ATTEMPTS", retry_minutes: WINDOW_MIN });
@@ -94,13 +113,24 @@ Deno.serve(async (req) => {
 
     if (action === "register") {
       const email = String(body.email ?? "").trim().toLowerCase().slice(0, 120);
-      if (!first || !last || !phone || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      // bots: hidden "website" field filled in, or the form submitted inhumanly fast
+      if (String(body.website ?? "") !== "" || !(Number(body.form_ms) >= MIN_FORM_MS)) {
+        await log("register", ["ip:" + ip, "bot"], false);
         return reply(400, { error: "INVALID_INPUT" });
       }
-      if (await recentAll("register", "ip:" + ip, 60) >= MAX_REGISTER_PER_IP_HOUR) {
+      if (!first || !last || !/^[\p{L}' .-]{2,50}$/u.test(first) || !/^[\p{L}' .-]{2,50}$/u.test(last)) {
+        return reply(400, { error: "INVALID_INPUT" });
+      }
+      if (!phone) return reply(400, { error: "INVALID_PHONE" });
+      if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email)) return reply(400, { error: "INVALID_EMAIL" });
+      if (await recentAll("register", "ip:" + ip, 60) >= MAX_REGISTER_PER_IP_HOUR ||
+          await recentAll("register", "ip:" + ip, 24 * 60) >= MAX_REGISTER_PER_IP_DAY ||
+          await recentAll("register", "all", 60) >= MAX_REGISTER_GLOBAL_HOUR) {
         return reply(429, { error: "TOO_MANY_ATTEMPTS", retry_minutes: 60 });
       }
-      await log("register", ["ip:" + ip], true);
+      await log("register", ["ip:" + ip, "all"], true);
+      const domain = email.split("@")[1];
+      if (DISPOSABLE.has(domain) || !(await domainReceivesMail(domain))) return reply(400, { error: "INVALID_EMAIL" });
 
       const { data: dupPhone } = await admin.from("profiles").select("id").eq("phone", phone).maybeSingle();
       if (dupPhone) return reply(409, { error: "PHONE_EXISTS" });

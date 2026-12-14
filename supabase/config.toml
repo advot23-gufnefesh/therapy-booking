@@ -11,3 +11,6 @@ verify_jwt = true
 
 [functions.payment-verify]
 verify_jwt = false   # called by Peach (unsigned); always re-checks the payment in the Peach API
+
+[functions.cancel-alert]
+verify_jwt = true

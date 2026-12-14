@@ -1,7 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase, fmtTime, fmtDate, fmtFull, fmtNow, fmtWeekday, fmtDateShort, localKey, weekStartKey, addDays,
-  israelToDate, daysUntil, errText, paymentLink, verifyPayment, PAY_MINUTES, therapistWord, waLink, bookingText, googleCalendarUrl, downloadIcs } from "../lib.js";
+  israelToDate, daysUntil, errText, paymentLink, verifyPayment, PAY_MINUTES, ORG_PHONE, ORG_WA, sendCancelAlert, signOut, therapistWord, waLink, bookingText, googleCalendarUrl, downloadIcs } from "../lib.js";
 import { useApp, TopBar, Modal } from "../ctx.jsx";
+
+// "having trouble? contact Advot" with a WhatsApp link to the organization
+function ContactOrg({ text = "במידה וישנה בעיה יש לפנות לטלפון אדוות" }) {
+  return (
+    <span className="small">{text}:{" "}
+      <a href={ORG_WA} target="_blank" rel="noopener noreferrer" className="org-wa" dir="ltr">{ORG_PHONE}</a> (WhatsApp)
+    </span>
+  );
+}
+
+// signed in from another window/device → this one is disconnected
+const kickedEvent = "advot-session-replaced";
+const isKicked = (e) => String(e?.message ?? e ?? "").includes("SESSION_REPLACED");
+function kick() { window.dispatchEvent(new Event(kickedEvent)); }
 
 function useNow() {
   const [now, setNow] = useState(() => new Date());
@@ -19,6 +33,22 @@ export default function Home() {
   const [toCancel, setToCancel] = useState(null);
   const [cancelBusy, setCancelBusy] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [kicked, setKicked] = useState(false);
+
+  // only the most recent sign-in may act; check now and then, and react at once to a refused action
+  useEffect(() => {
+    const on = () => setKicked(true);
+    window.addEventListener(kickedEvent, on);
+    const check = async () => {
+      const { data, error } = await supabase.rpc("session_ok");
+      if (!error && data === false) setKicked(true);
+    };
+    check();
+    const t = setInterval(check, 20_000);
+    const vis = () => document.visibilityState === "visible" && check();
+    document.addEventListener("visibilitychange", vis);
+    return () => { window.removeEventListener(kickedEvent, on); clearInterval(t); document.removeEventListener("visibilitychange", vis); };
+  }, []);
 
   const loadBookings = useCallback(async () => {
     const { data } = await supabase.rpc("my_bookings");
@@ -39,10 +69,12 @@ export default function Home() {
 
   const doCancel = async () => {
     setCancelBusy(true);
-    const { error } = await supabase.rpc("cancel_booking", { p_booking_id: toCancel.booking_id });
+    const wasPaid = toCancel.status === "confirmed";
+    const { data: cancellationId, error } = await supabase.rpc("cancel_booking", { p_booking_id: toCancel.booking_id });
     setCancelBusy(false); setToCancel(null);
-    if (error) return notify(errText(error));
-    notify("הפגישה בוטלה. אפשר לקבוע מועד חדש.");
+    if (error) { if (isKicked(error)) return kick(); loadBookings(); return notify(errText(error)); }
+    sendCancelAlert(cancellationId);   // tells the organization (refund reminder)
+    notify(wasPaid ? "הפגישה בוטלה. החזר התשלום יבוצע בנפרד." : "התור בוטל. אפשר לבחור שעה אחרת.");
     loadBookings(); setRefreshKey((k) => k + 1);
   };
   const later = upcoming.slice(1).filter((b) => new Date(b.starts_at) > now);
@@ -78,7 +110,7 @@ export default function Home() {
                     </div>
                     {new Date(b.starts_at) - Date.now() > 24 * 3600 * 1000
                       ? <button className="btn btn-danger btn-sm" onClick={() => setToCancel(b)}>ביטול</button>
-                      : <span className="muted small">פחות מ-24 שעות</span>}
+                      : <span className="muted small">לא ניתן לבטל (פחות מ-24 שעות)</span>}
                   </li>
                 ))}
               </ul>
@@ -104,6 +136,14 @@ export default function Home() {
         <BookingPanel myBookings={bookings ?? []} refreshKey={refreshKey} profile={profile} />
       </div>
 
+      {kicked && (
+        <Modal onClose={signOut}>
+          <h2>החיבור נותק</h2>
+          <p className="muted">נכנסת לחשבון ממכשיר או מחלון אחר. מטעמי אבטחה אפשר לפעול רק מחיבור אחד בכל פעם.</p>
+          <div className="modal-actions"><button className="btn" onClick={signOut}>התחברות מחדש</button></div>
+        </Modal>
+      )}
+
       {paidRef && <PaymentCheck id={paidRef} phone={profile?.phone} onClose={closePaid} />}
 
       {toCancel && (
@@ -112,6 +152,12 @@ export default function Home() {
           <p className="muted">{toCancel.status === "pending_payment"
             ? "התור עוד לא שולם. אחרי הביטול השעה תתפנה, ותוכלו לבחור שעה אחרת."
             : "אחרי הביטול השעה תתפנה, ותוכלו לקבוע מועד חדש באותו שבוע. ניתן לבטל עד 24 שעות לפני הטיפול."}</p>
+          {toCancel.status === "confirmed" && (
+            <div className="alert alert-ok" style={{ marginTop: 10 }}>
+              <strong>החזר התשלום (הזיכוי) יבוצע בנפרד מהביטול</strong> – הארגון יקבל הודעה על הביטול ויטפל בהחזר.
+            </div>
+          )}
+          <p style={{ marginTop: 10 }}><ContactOrg /></p>
           <div className="summary">
             <div><span className="muted">מועד</span><strong className="tnum">{fmtFull(toCancel.starts_at)}, {fmtTime(toCancel.starts_at)}</strong></div>
             <div><span className="muted">{therapistWord(toCancel.therapist_gender)}</span><strong>{toCancel.therapist_name}</strong></div>
@@ -245,6 +291,7 @@ function PaymentCheck({ id, phone, onClose }) {
         <h2>לא הצלחנו לבדוק את התשלום</h2>
         <p className="muted">נסו שוב בעוד רגע. אם שילמתם, התור יאושר אוטומטית ברגע שהאישור יתקבל.</p>
       </>}
+      {state !== "checking" && state !== "confirmed" && <p style={{ marginTop: 10 }}><ContactOrg /></p>}
       {state !== "checking" && <div className="modal-actions"><button className="btn btn-ghost" onClick={onClose}>סגירה</button></div>}
     </Modal>
   );
@@ -280,7 +327,9 @@ function NextCard({ next, onCancel, phone }) {
       <div className="inline-actions" style={{ marginTop: 12 }}>
         {canCancel
           ? <button className="btn btn-ghost btn-sm" onClick={() => onCancel(next)}>ביטול הפגישה</button>
-          : <span className="small" style={{ opacity: .8 }}>לביטול פחות מ-24 שעות לפני הטיפול יש ליצור קשר עם הארגון</span>}
+          : <span className="small" style={{ opacity: .85 }}>לא ניתן לבטל פחות מ-24 שעות לפני הטיפול.</span>}
+      </div>
+      <div style={{ marginTop: 10, opacity: .9 }}><ContactOrg />
       </div>
     </section>
   );
@@ -327,7 +376,7 @@ function BookingPanel({ myBookings, refreshKey, profile }) {
   const openPick = async (s) => {
     setPickType(type !== "all" && s.treatments.some((t) => t.id === type) ? type : s.treatments.length === 1 ? s.treatments[0].id : "");
     const { data: until, error } = await supabase.rpc("hold_slot", { p_slot_id: s.slot_id });
-    if (error) { notify(errText(error)); load(); return; }
+    if (error) { if (isKicked(error)) return kick(); notify(errText(error)); load(); return; }
     setHoldUntil(new Date(until).getTime());
     setPick(s);
   };
@@ -347,7 +396,7 @@ function BookingPanel({ myBookings, refreshKey, profile }) {
   const book = async () => {
     setBusy(true);
     const { data: id, error } = await supabase.rpc("book_slot", { p_slot_id: pick.slot_id, p_treatment_type_id: pickType || null });
-    if (error) { setBusy(false); setPick(null); setHoldUntil(null); notify(errText(error)); load(); return; }
+    if (error) { setBusy(false); setPick(null); setHoldUntil(null); if (isKicked(error)) return kick(); notify(errText(error)); load(); return; }
     window.location.href = paymentLink(id, profile);   // the slot stays reserved while they pay
   };
 

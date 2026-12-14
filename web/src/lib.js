@@ -79,6 +79,10 @@ export const daysUntil = (d) => {
   return Math.round((b - a) / 86400000);
 };
 
+// the organization's phone, for clients who need help
+export const ORG_PHONE = "055-3103101";
+export const ORG_WA = "https://wa.me/972553103101";
+
 export const phoneDisplay = (p) => (p?.startsWith("972") ? "0" + p.slice(3) : p ?? "");
 export const waLink = (phone, text) => `https://wa.me/${encodeURIComponent(phone)}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
 
@@ -93,6 +97,11 @@ const MESSAGES = {
   WEEK_LIMIT: "כבר יש לך פגישה בשבוע הזה. אפשר לקבוע פגישה אחת בשבוע.",
   NOT_PAID: "התור עוד לא שולם.",
   CANNOT_CANCEL: "ניתן לבטל עד 24 שעות לפני הטיפול. לביטול מאוחר יותר צרו קשר עם הארגון.",
+  INVALID_PHONE: "יש להזין מספר טלפון ישראלי תקין (למשל 050-1234567).",
+  INVALID_EMAIL: "כתובת המייל אינה תקינה או שאינה יכולה לקבל מיילים.",
+  PENDING_EXISTS: "יש לך כבר תור שממתין לתשלום. יש להשלים את התשלום או לבטל אותו לפני שמירת תור נוסף.",
+  SESSION_REPLACED: "נכנסת לחשבון ממכשיר או חלון אחר, ולכן החיבור כאן נותק. יש להתחבר מחדש.",
+  HAS_FUTURE_BOOKINGS: "יש למטפל/ת תורים עתידיים. יש לבטל אותם קודם, או לחסום את המטפל/ת.",
   SLOT_HELD: "מישהו אחר בוחר בשעה הזו כרגע. נסו שעה אחרת או חזרו בעוד כמה דקות.",
   NOT_AUTHORIZED: "אין הרשאה לפעולה זו.",
   TREATMENT_REQUIRED: "יש לבחור סוג טיפול.",
@@ -115,6 +124,12 @@ export async function callAuth(payload) {
   if (!res.ok) throw body;
   const { error } = await supabase.auth.verifyOtp({ token_hash: body.token_hash, type: "email" });
   if (error) throw error;
+  await supabase.rpc("claim_session");   // this window becomes the only one allowed to act on the account
+}
+
+export async function sendCancelAlert(cancellationId) {
+  if (!cancellationId) return;
+  try { await supabase.functions.invoke("cancel-alert", { body: { cancellation_id: cancellationId } }); } catch {}
 }
 
 export async function sendConfirmation(bookingId, force = false) {
