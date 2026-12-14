@@ -44,7 +44,7 @@ async function readBody(req: Request): Promise<Record<string, unknown>> {
 }
 
 /** Finds a processed Peach transaction for this booking that has not paid for another booking. */
-async function findPayment(bookingId: string, createdAt: string, email: string): Promise<Txn | null> {
+async function findPayment(bookingId: string, createdAt: string, email: string, refOnly = false): Promise<Txn | null> {
   // tolerate a key pasted with terminal paste markers (ESC[200~ … ESC[201~), spaces, line breaks or "Bearer "
   const key = (Deno.env.get("PEACH_API_KEY") ?? "").replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]/g, "").replace(/\x1b./g, "").replace(/^\s*Bearer\s+/i, "").replace(/[\s\p{Cf}]+/gu, "");
   if (!/^[\x21-\x7e]+$/.test(key)) {   // diagnostics only, never the key itself
@@ -77,7 +77,7 @@ async function findPayment(bookingId: string, createdAt: string, email: string):
   }
 
   // a transaction tagged with this booking wins; otherwise the payer's email (pre-filled from the profile)
-  for (const t of [...byRef, ...byEmail]) {
+  for (const t of refOnly ? byRef : [...byRef, ...byEmail]) {
     const id = String(t.transactionId ?? "");
     if (!id) continue;
     const { data: used } = await admin.from("bookings").select("id").eq("payment_txn_id", id).maybeSingle();
@@ -98,30 +98,50 @@ Deno.serve(async (req) => {
   const custom = (body.pch_customProperties ?? {}) as any;
   const ref = new URL(req.url).searchParams.get("ref") ?? (body.booking_id as string) ?? custom.booking_ref ?? "";
 
-  // keep a minimal record of every Peach notification (no ID numbers or addresses)
-  const log = (outcome: string, bookingId: string | null) => isWebhook && admin.from("payment_events").insert({
+  // keep a minimal record of Peach notifications (no ID numbers or addresses); capped, since the endpoint is public
+  const log = async (outcome: string, bookingId: string | null) => {
+    if (!isWebhook) return;
+    const since = new Date(Date.now() - 10 * 60_000).toISOString();
+    const { count } = await admin.from("payment_events").select("id", { count: "exact", head: true }).gte("created_at", since);
+    if ((count ?? 0) >= 100) return;
+    await admin.from("payment_events").insert({
     booking_id: bookingId && UUID.test(bookingId) ? bookingId : null, outcome,
     txn_id: body.pch_paymentId ? String(body.pch_paymentId) : null,
     amount: body.pch_donationTotalSum != null ? Number(body.pch_donationTotalSum) || null : null,
     payer_email: body.pch_email ? String(body.pch_email).slice(0, 200) : null,
     raw: { status: body.pch_status ?? null, customProperties: custom, paymentDate: body.pch_paymentDate ?? null },
-  }).then(() => {}, () => {});
+    }).then(() => {}, () => {});
+  };
 
-  if (!UUID.test(String(ref))) { await log("not_found", null); return reply(400, { error: "BAD_REQUEST" }); }
+  if (!UUID.test(String(ref))) return reply(400, { error: "BAD_REQUEST" });
 
   try {
     const { data: b } = await admin.from("bookings")
       .select("id, status, created_at, payment_expires_at, payment_checked_at, confirmation_sent_at, profiles(email)")
       .eq("id", ref).maybeSingle();
-    if (!b) { await log("not_found", ref); return reply(200, { status: "not_found" }); }
+    if (!b) {
+      // a webhook for a booking that no longer exists (e.g. paid after the hold ran out): surface it to the admin
+      // only when Peach confirms a real payment tagged with this booking, so nobody can plant fake entries
+      if (isWebhook && Deno.env.get("PEACH_API_KEY")) {
+        const real = await findPayment(ref, new Date(Date.now() - 2 * 86400_000).toISOString(), "", true).catch(() => null);
+        if (real) {
+          body.pch_paymentId = real.transactionId; body.pch_donationTotalSum = real.amount; body.pch_email = real.email;
+          await log("not_found", ref);
+        }
+      }
+      return reply(200, { status: "not_found" });
+    }
     if (b.status === "confirmed") { await log("already_confirmed", ref); return reply(200, { status: "confirmed" }); }
 
     const expired = new Date(b.payment_expires_at).getTime() <= Date.now();
     if (!Deno.env.get("PEACH_API_KEY")) return reply(200, { status: expired ? "expired" : "pending", configured: false });
 
-    // at most one Peach lookup every 4 seconds per booking (webhooks always get a fresh look)
-    if (!isWebhook && b.payment_checked_at && Date.now() - new Date(b.payment_checked_at).getTime() < 4000) {
-      return reply(200, { status: expired ? "expired" : "pending" });
+    // at most one Peach lookup every 4 seconds per booking (whoever calls)
+    const since = b.payment_checked_at ? Date.now() - new Date(b.payment_checked_at).getTime() : Infinity;
+    if (since < 4000) {
+      // Peach's own notification must never be dropped: wait out the gap instead
+      if (!isWebhook) return reply(200, { status: expired ? "expired" : "pending" });
+      await new Promise((r) => setTimeout(r, 4000 - since));
     }
     await admin.from("bookings").update({ payment_checked_at: new Date().toISOString() }).eq("id", ref);
 
