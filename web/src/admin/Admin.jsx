@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase, fmtTime, fmtDate, fmtFull, fmtDateShort, localKey, addDays, israelToDate, phoneDisplay, waLink,
-  errText, sendConfirmation, weekStartKey } from "../lib.js";
+  errText, sendConfirmation, sendCancelAlert, weekStartKey } from "../lib.js";
 import { useApp, TopBar, Modal } from "../ctx.jsx";
 import Schedule from "./Schedule.jsx";
 
@@ -18,11 +18,101 @@ export default function Admin() {
           <button key={id} role="tab" className="tab" aria-selected={tab === id} onClick={() => choose(id)}>{label}</button>
         ))}
       </nav>
+      <RefundAlerts />
       {tab === "calendar" && <CalendarTab />}
       {tab === "bookings" && <BookingsTab />}
       {tab === "clients" && <ClientsTab />}
       {tab === "schedule" && <Schedule />}
     </div>
+  );
+}
+
+// ------------------------------------------------------------------ cancellations → refunds
+// Lists cancelled paid bookings that still need a refund, and pops up an alert when a new one arrives.
+function RefundAlerts() {
+  const { notify } = useApp();
+  const [rows, setRows] = useState([]);
+  const [popup, setPopup] = useState(null);
+
+  const load = useCallback(async () => {
+    const { data } = await supabase.from("cancellations")
+      .select("id, first_name, last_name, phone, starts_at, therapist_name, treatment_name, paid_at, payment_amount, payment_method, cancelled_by, cancelled_at")
+      .eq("refund_status", "pending").not("paid_at", "is", null).order("cancelled_at", { ascending: false });
+    const list = data ?? [];
+    setRows(list);
+    let seen = [];
+    try { seen = JSON.parse(localStorage.getItem("advot-seen-cancellations") || "[]"); } catch {}
+    const fresh = list.filter((c) => !seen.includes(c.id) && c.cancelled_by === "client");
+    if (fresh.length) {
+      setPopup(fresh);
+      try { localStorage.setItem("advot-seen-cancellations", JSON.stringify([...seen, ...fresh.map((c) => c.id)].slice(-300))); } catch {}
+      if ("Notification" in window && Notification.permission === "granted") {
+        new Notification("אדוות – טיפול בוטל", { body: `${fresh[0].first_name} ${fresh[0].last_name} ביטל/ה טיפול. יש להחזיר תשלום.` });
+      }
+    }
+  }, []);
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 60_000);
+    const vis = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", vis);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", vis); };
+  }, [load]);
+
+  const setStatus = async (c, status) => {
+    const { error } = await supabase.rpc("admin_set_refund", { p_id: c.id, p_status: status });
+    if (error) return notify(errText(error));
+    notify(status === "refunded" ? "סומן שההחזר בוצע" : "סומן שלא נדרש החזר");
+    load();
+  };
+  const paid = (c) => (c.payment_amount ? `₪${c.payment_amount}` : "שולם") + (c.payment_method === "manual" ? " (ידני)" : "");
+
+  return (
+    <>
+      {rows.length > 0 && (
+        <section className="card refund-card" role="region" aria-label="החזרים ממתינים">
+          <div className="card-head">
+            <h2>⚠ ביטולים שממתינים להחזר תשלום</h2>
+            <span className="inline-actions">
+              {"Notification" in window && Notification.permission === "default" && (
+                <button className="btn btn-quiet btn-sm" onClick={() => Notification.requestPermission()}>הפעלת התראות בדפדפן</button>
+              )}
+              <span className="badge b-bad tnum">{rows.length}</span>
+            </span>
+          </div>
+          <ul className="history refund-list">
+            {rows.map((c) => (
+              <li key={c.id}>
+                <div>
+                  <div style={{ fontWeight: 600 }}>{c.first_name} {c.last_name} · <span className="tnum">{phoneDisplay(c.phone)}</span></div>
+                  <div className="muted small">טיפול {fmtDateShort(c.starts_at)} {fmtTime(c.starts_at)} · {c.therapist_name} · {paid(c)} ·
+                    {c.cancelled_by === "admin" ? " בוטל ע״י מנהל" : " בוטל ע״י המטופל/ת"} ב-{fmtDateShort(c.cancelled_at)}</div>
+                </div>
+                <span className="inline-actions">
+                  <button className="btn btn-sm" onClick={() => setStatus(c, "refunded")}>הוחזר ✓</button>
+                  <button className="btn btn-quiet btn-sm" onClick={() => setStatus(c, "not_needed")}>לא נדרש</button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {popup && (
+        <Modal onClose={() => setPopup(null)}>
+          <h2>טיפול בוטל – יש להחזיר תשלום</h2>
+          {popup.map((c) => (
+            <div className="summary" key={c.id} style={{ marginTop: 10 }}>
+              <div><span className="muted">מטופל/ת</span><strong>{c.first_name} {c.last_name}</strong></div>
+              <div><span className="muted">טלפון</span><strong className="tnum">{phoneDisplay(c.phone)}</strong></div>
+              <div><span className="muted">מועד שבוטל</span><strong className="tnum">{fmtFull(c.starts_at)}, {fmtTime(c.starts_at)}</strong></div>
+              <div><span className="muted">תשלום</span><strong>{paid(c)}</strong></div>
+            </div>
+          ))}
+          <p className="muted small" style={{ marginTop: 12 }}>תזכורת: לבצע החזר ב-Peach, ואז לסמן "הוחזר" ברשימת הביטולים.</p>
+          <div className="modal-actions"><button className="btn" onClick={() => setPopup(null)}>הבנתי</button></div>
+        </Modal>
+      )}
+    </>
   );
 }
 
@@ -247,9 +337,11 @@ function BookingsTab() {
   const list = range === "upcoming" ? rows : rows && [...rows].reverse();
 
   const remove = async (r) => {
-    if (!confirm(`לבטל את הפגישה של ${r.first_name} ${r.last_name} ב${fmtDate(r.starts_at)} ${fmtTime(r.starts_at)}?`)) return;
-    const { error } = await supabase.from("bookings").delete().eq("id", r.booking_id);
+    const paidNote = r.status === "confirmed" ? "\nהביטול יירשם ברשימת ההחזרים, כדי לא לשכוח להחזיר את התשלום." : "";
+    if (!confirm(`לבטל את הפגישה של ${r.first_name} ${r.last_name} ב${fmtDate(r.starts_at)} ${fmtTime(r.starts_at)}?${paidNote}`)) return;
+    const { data: cancellationId, error } = await supabase.rpc("admin_cancel_booking", { p_booking_id: r.booking_id });
     if (error) return notify(errText(error));
+    sendCancelAlert(cancellationId);
     notify("הפגישה בוטלה"); load();
   };
 

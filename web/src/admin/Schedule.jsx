@@ -12,8 +12,8 @@ export default function Schedule() {
 
   const load = useCallback(async () => {
     const [t, ty, l] = await Promise.all([
-      supabase.from("therapists").select("*").order("created_at"),
-      supabase.from("treatment_types").select("*").order("name"),
+      supabase.from("therapists").select("*").eq("archived", false).order("created_at"),
+      supabase.from("treatment_types").select("*").eq("archived", false).order("name"),
       supabase.from("therapist_treatments").select("therapist_id, treatment_type_id"),
     ]);
     setTherapists(t.data ?? []); setTypes(ty.data ?? []); setLinks(l.data ?? []);
@@ -49,6 +49,22 @@ export default function Schedule() {
 
   const activeTypes = types.filter((t) => t.active);
 
+  // delete; when there is booking history it is archived instead (hidden everywhere, history kept)
+  const removeTherapist = async (t) => {
+    if (!confirm(`למחוק את ${t.name}?\nכל השעות הפנויות שלו/ה יימחקו. אם יש היסטוריית טיפולים, היא תישמר והמטפל/ת יוסר/תוסר מהרשימות.`)) return;
+    const { data, error } = await supabase.rpc("admin_delete_therapist", { p_id: t.id });
+    if (error) return notify(errText(error));
+    notify(data === "archived" ? "הוסר/ה מהרשימות (היסטוריית הטיפולים נשמרה)" : "נמחק/ה");
+    load();
+  };
+  const removeType = async (t) => {
+    if (!confirm(`למחוק את סוג הטיפול "${t.name}"?`)) return;
+    const { data, error } = await supabase.rpc("admin_delete_treatment_type", { p_id: t.id });
+    if (error) return notify(errText(error));
+    notify(data === "archived" ? "הוסר מהרשימות (נשמר בהיסטוריית התורים)" : "נמחק");
+    load();
+  };
+
   return (
     <div className="grid grid-2">
       <div className="grid" style={{ alignContent: "start" }}>
@@ -64,9 +80,11 @@ export default function Schedule() {
                 <li key={t.id}>
                   <span style={{ fontWeight: 600, opacity: t.active ? 1 : .5 }}>{t.name}</span>
                   <span className="inline-actions">
-                    {!t.active && <span className="badge b-neutral">מוסתר</span>}
-                    <button className="btn btn-quiet btn-sm" onClick={() => run(supabase.from("treatment_types").update({ active: !t.active }).eq("id", t.id))}>
-                      {t.active ? "הסתרה" : "הפעלה"}</button>
+                    {!t.active && <span className="badge b-warn">חסום</span>}
+                    <button className="btn btn-quiet btn-sm" title="חסום = לא יוצג למטופלים ולא ניתן להזמין אותו"
+                      onClick={() => run(supabase.from("treatment_types").update({ active: !t.active }).eq("id", t.id))}>
+                      {t.active ? "חסימה" : "ביטול חסימה"}</button>
+                    <button className="btn btn-danger btn-sm" onClick={() => removeType(t)}>מחיקה</button>
                   </span>
                 </li>
               ))}
@@ -102,8 +120,11 @@ export default function Schedule() {
                           onChange={(e) => run(supabase.from("therapists").update({ gender: e.target.value || null }).eq("id", t.id))}>
                           <option value="">מגדר לא הוגדר</option><option value="female">אישה</option><option value="male">גבר</option>
                         </select>
-                        <button className="btn btn-quiet btn-sm" onClick={() => run(supabase.from("therapists").update({ active: !t.active }).eq("id", t.id))}>
-                          {t.active ? "הסתרה" : "הפעלה"}</button>
+                        {!t.active && <span className="badge b-warn">חסום/ה</span>}
+                        <button className="btn btn-quiet btn-sm" title="חסימה = השעות שלו/ה לא יוצגו למטופלים ולא ניתן להזמין"
+                          onClick={() => run(supabase.from("therapists").update({ active: !t.active }).eq("id", t.id))}>
+                          {t.active ? "חסימה" : "ביטול חסימה"}</button>
+                        <button className="btn btn-danger btn-sm" onClick={() => removeTherapist(t)}>מחיקה</button>
                       </span>
                     </div>
                     {activeTypes.length > 0 && (
