@@ -14,3 +14,8 @@ verify_jwt = false   # called by Peach (unsigned); always re-checks the payment 
 
 [functions.cancel-alert]
 verify_jwt = true
+
+[auth]
+# Public sign-up is off: clients register only through the client-auth function (Israeli phone, anti-spam);
+# admins are added in the Supabase dashboard.
+enable_signup = false
