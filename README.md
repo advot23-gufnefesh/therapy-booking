@@ -30,4 +30,4 @@
 הגדרות (פעם אחת):
 - מפתח API: ב-Peach → Developer Tools → Add API Key, ואז בטרמינל: `supabase secrets set PEACH_API_KEY=...` (לא לשמור בגיט).
 - מומלץ: שדה מותאם בקמפיין בשם פנימי `booking_ref`, כדי שכל תשלום יקושר לתור בוודאות. בלעדיו ההתאמה נעשית לפי המייל של המשלם.
-- מחיר: ₪40, קבוע בקמפיין של Peach. השרת דוחה תשלום נמוך מ-`PEACH_MIN_AMOUNT` (מוגדר ל-40). המחיר שמוצג באתר: `SESSION_PRICE` ב-`web/src/lib.js`.
+- אופציונלי: `PEACH_MIN_AMOUNT` (סכום מינימלי בש"ח), ו-`PAYMENT_SUM` ב-`web/src/lib.js` למילוי הסכום מראש.
