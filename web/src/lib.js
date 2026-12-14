@@ -26,7 +26,10 @@ export function signOut() {
 }
 
 export const TZ = "Asia/Jerusalem";
-export const PAYMENT_URL = "https://www.peach-in.com/cmp/wW7Pnuhjg";
+// Peach payment page (campaign "wW7Pnuhjg"). Payment is required: a booking is confirmed only after it.
+const PEACH_CAMPAIGN = "wW7Pnuhjg";
+const PAYMENT_SUM = null;          // e.g. 150 to pre-fill the sum (ILS); null = the campaign's own setting
+export const PAY_MINUTES = 30;     // how long an unpaid booking keeps its slot (matches book_slot)
 // "מטפל" / "מטפלת" / "מטפל/ת" by gender
 export const therapistWord = (g) => (g === "male" ? "מטפל" : g === "female" ? "מטפלת" : "מטפל/ת");
 const f = (opts) => new Intl.DateTimeFormat("he-IL", { timeZone: TZ, ...opts });
@@ -88,6 +91,7 @@ const MESSAGES = {
   SLOT_TAKEN: "השעה הזו נתפסה הרגע. בחרו שעה אחרת.",
   SLOT_UNAVAILABLE: "השעה הזו כבר לא זמינה.",
   WEEK_LIMIT: "כבר יש לך פגישה בשבוע הזה. אפשר לקבוע פגישה אחת בשבוע.",
+  NOT_PAID: "התור עוד לא שולם.",
   CANNOT_CANCEL: "ניתן לבטל עד 24 שעות לפני הטיפול. לביטול מאוחר יותר צרו קשר עם הארגון.",
   SLOT_HELD: "מישהו אחר בוחר בשעה הזו כרגע. נסו שעה אחרת או חזרו בעוד כמה דקות.",
   NOT_AUTHORIZED: "אין הרשאה לפעולה זו.",
@@ -119,6 +123,34 @@ export async function sendConfirmation(bookingId, force = false) {
   return data;
 }
 
+// Link to the Peach payment page for one booking. Peach calls payment-verify after a successful payment
+// (webhook) and sends the client back to #/paid/<id>, where the site checks the payment again.
+export function paymentLink(bookingId, p) {
+  const site = window.location.origin + window.location.pathname;
+  const q = new URLSearchParams({
+    redirect_url: `${site}#/paid/${bookingId}`,
+    back_url: site,
+    webhook: `${url}/functions/v1/payment-verify?ref=${bookingId}`,
+    booking_ref: bookingId,
+    first_name: p?.first_name ?? "", last_name: p?.last_name ?? "",
+    email: p?.email ?? "", telephone: phoneDisplay(p?.phone),
+  });
+  if (PAYMENT_SUM) { q.set("sum", String(PAYMENT_SUM)); q.set("currency", "ILS"); }
+  return `https://www.peach-in.com/cmp/iframe/${PEACH_CAMPAIGN}?${q}`;
+}
+
+// asks the server to look the payment up in Peach → { status: confirmed | pending | expired | not_found }
+export async function verifyPayment(bookingId) {
+  const res = await fetch(`${url}/functions/v1/payment-verify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", apikey: key, Authorization: `Bearer ${key}` },
+    body: JSON.stringify({ booking_id: bookingId }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw body;
+  return body;
+}
+
 // ---------- share a booking: WhatsApp-to-self and calendar ----------
 const ORG = "אדוות - ארגון משפחות הפצועים";
 const siteUrl = () => window.location.origin + window.location.pathname;
@@ -134,7 +166,6 @@ export function bookingText(b) {
     b.treatment_name ? `🔹 סוג טיפול: ${b.treatment_name}` : null,
     "",
     `ניתן לבטל עד 24 שעות לפני הטיפול: ${siteUrl()}`,
-    `לתשלום (לא חובה): ${PAYMENT_URL}`,
   ].filter((l) => l !== null).join("\n");
 }
 

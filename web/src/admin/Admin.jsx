@@ -75,6 +75,64 @@ function MailCell({ row, onSent }) {
   );
 }
 
+// payment status; a pending booking can be marked paid by hand (cash, transfer, unmatched Peach payment)
+function PayCell({ row, onChange }) {
+  const { notify } = useApp();
+  const [busy, setBusy] = useState(false);
+  if (row.status === "confirmed") {
+    return (
+      <div className="pay-status">
+        <span className="badge b-ok" title={row.paid_at ? new Date(row.paid_at).toLocaleString("he-IL") : ""}>
+          {row.payment_method === "manual" ? "שולם (סומן ידנית)" : row.payment_amount ? `שולם ₪${row.payment_amount}` : "שולם"}
+        </span>
+        <MailCell row={row} onSent={onChange} />
+      </div>
+    );
+  }
+  const markPaid = async () => {
+    if (!confirm(`לסמן שהתור של ${row.first_name} ${row.last_name} שולם? התור ייקבע וישלח אליו/ה מייל אישור.`)) return;
+    setBusy(true);
+    const { error } = await supabase.rpc("admin_mark_paid", { p_booking_id: row.booking_id });
+    if (error) { setBusy(false); return notify(errText(error)); }
+    try { await sendConfirmation(row.booking_id, true); notify("סומן כשולם ומייל אישור נשלח"); }
+    catch { notify("סומן כשולם, אבל שליחת המייל נכשלה"); }
+    setBusy(false); onChange();
+  };
+  return (
+    <div className="pay-status">
+      <span className="badge b-warn" title={`שמור עד ${fmtTime(row.payment_expires_at)}`}>ממתין לתשלום עד {fmtTime(row.payment_expires_at)}</span>
+      <button className="btn btn-quiet btn-sm" onClick={markPaid} disabled={busy}>סימון כשולם</button>
+    </div>
+  );
+}
+
+// Peach payments that could not be attached to a booking (e.g. paid after the 30 minutes ran out)
+function PaymentIssues() {
+  const [rows, setRows] = useState([]);
+  useEffect(() => {
+    supabase.from("payment_events").select("id, booking_id, outcome, amount, payer_email, created_at")
+      .in("outcome", ["not_found", "conflict"]).gte("created_at", new Date(Date.now() - 30 * 86400000).toISOString())
+      .order("created_at", { ascending: false }).limit(20)
+      .then(({ data }) => setRows(data ?? []));
+  }, []);
+  if (!rows.length) return null;
+  return (
+    <section className="card" style={{ borderColor: "var(--warn)" }}>
+      <div className="card-head"><h2>תשלומים שדורשים בדיקה</h2><span className="muted small">30 הימים האחרונים</span></div>
+      <p className="muted small">תשלומים שהתקבלו ב-Peach אבל התור שלהם כבר לא היה שמור (למשל שולם אחרי שזמן השמירה עבר). כדאי ליצור קשר עם המשלם/ת לקביעת תור או להחזר.</p>
+      <ul className="history">
+        {rows.map((e) => (
+          <li key={e.id}>
+            <div><strong className="tnum">{fmtDateShort(e.created_at)} · {fmtTime(e.created_at)}</strong>
+              <div className="muted small">{e.payer_email ?? "—"}{e.amount ? ` · ₪${e.amount}` : ""}</div></div>
+            <span className="badge b-warn">{e.outcome === "conflict" ? "התנגשות" : "ללא תור"}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function WhatsApp({ phone, name, when }) {
   const text = when ? `שלום ${name}, תזכורת לפגישה שלך ב${fmtFull(when)} בשעה ${fmtTime(when)}.` : `שלום ${name}, `;
   return <a className="btn btn-wa btn-sm" href={waLink(phone, text)} target="_blank" rel="noopener noreferrer">WhatsApp</a>;
@@ -98,10 +156,11 @@ function CalendarTab() {
   }, [rows]);
 
   const stats = useMemo(() => {
-    const past = (rows ?? []).filter((r) => localKey(r.starts_at).startsWith(month) && new Date(r.starts_at) < new Date());
+    const confirmed = (rows ?? []).filter((r) => r.status === "confirmed");
+    const past = confirmed.filter((r) => localKey(r.starts_at).startsWith(month) && new Date(r.starts_at) < new Date());
     const att = past.filter((r) => r.attendance === "attended").length;
     const ns = past.filter((r) => r.attendance === "no_show").length;
-    const monthRows = (rows ?? []).filter((r) => localKey(r.starts_at).startsWith(month));
+    const monthRows = confirmed.filter((r) => localKey(r.starts_at).startsWith(month));
     return { total: monthRows.length, att, ns, unmarked: past.length - att - ns,
       rate: att + ns ? Math.round((att / (att + ns)) * 100) : null };
   }, [rows, month]);
@@ -144,7 +203,7 @@ function CalendarTab() {
                 <span className="cal-num tnum">{Number(key.slice(8))}</span>
                 {evs.length > 0 && <span className="dot-count tnum">{evs.length}</span>}
                 {evs.slice(0, 3).map((r) => (
-                  <span key={r.booking_id} className={`ev ${r.attendance}`}>{fmtTime(r.starts_at)} {r.first_name}</span>
+                  <span key={r.booking_id} className={`ev ${r.status === "confirmed" ? r.attendance : "unpaid"}`}>{fmtTime(r.starts_at)} {r.first_name}</span>
                 ))}
                 {evs.length > 3 && <span className="ev-more">+{evs.length - 3} נוספות</span>}
               </button>
@@ -164,9 +223,10 @@ function CalendarTab() {
                   <div>
                     <div style={{ fontWeight: 600 }}>{r.first_name} {r.last_name}</div>
                     <div className="muted small tnum" dir="ltr" style={{ textAlign: "right" }}>{phoneDisplay(r.phone)}</div>
+                    {r.status !== "confirmed" && <span className="badge b-warn">ממתין לתשלום</span>}
                   </div>
                   <div className="inline-actions">
-                    <AttendanceToggle row={r} onChange={(v) => updateRow(r.booking_id, v)} />
+                    {r.status === "confirmed" && <AttendanceToggle row={r} onChange={(v) => updateRow(r.booking_id, v)} />}
                     <WhatsApp phone={r.phone} name={r.first_name} when={r.starts_at} />
                   </div>
                 </div>
@@ -194,6 +254,8 @@ function BookingsTab() {
   };
 
   return (
+    <>
+    <PaymentIssues />
     <section className="card">
       <div className="card-head">
         <h2>הזמנות</h2>
@@ -205,15 +267,15 @@ function BookingsTab() {
       {list === null ? <div className="empty"><span className="spinner" /></div>
         : list.length === 0 ? <div className="empty">אין הזמנות בטווח הזה.</div>
         : <div className="table-wrap"><table className="t">
-            <thead><tr><th>מועד</th><th>מטופל/ת</th><th>מטפל/ת וסוג טיפול</th><th>מייל אישור</th><th>נוכחות</th><th></th></tr></thead>
+            <thead><tr><th>מועד</th><th>מטופל/ת</th><th>מטפל/ת וסוג טיפול</th><th>תשלום ומייל אישור</th><th>נוכחות</th><th></th></tr></thead>
             <tbody>
               {list.map((r) => (
                 <tr key={r.booking_id}>
                   <td className="tnum" style={{ whiteSpace: "nowrap" }}>{fmtDateShort(r.starts_at)} · {fmtTime(r.starts_at)}</td>
                   <td><div style={{ fontWeight: 600 }}>{r.first_name} {r.last_name}</div><div className="muted small tnum">{phoneDisplay(r.phone)}</div></td>
                   <td>{r.therapist_name}{r.treatment_name && <div><span className="type-tag">{r.treatment_name}</span></div>}</td>
-                  <td><MailCell row={r} onSent={load} /></td>
-                  <td><AttendanceToggle row={r} onChange={(v) => setRows((rs) => rs.map((x) => (x.booking_id === r.booking_id ? { ...x, attendance: v } : x)))} /></td>
+                  <td><PayCell row={r} onChange={load} /></td>
+                  <td>{r.status === "confirmed" && <AttendanceToggle row={r} onChange={(v) => setRows((rs) => rs.map((x) => (x.booking_id === r.booking_id ? { ...x, attendance: v } : x)))} />}</td>
                   <td className="actions">
                     <span className="inline-actions">
                       <WhatsApp phone={r.phone} name={r.first_name} when={r.starts_at} />
@@ -225,6 +287,7 @@ function BookingsTab() {
             </tbody>
           </table></div>}
     </section>
+    </>
   );
 }
 

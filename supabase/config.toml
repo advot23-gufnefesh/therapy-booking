@@ -8,3 +8,6 @@ verify_jwt = true
 
 [functions.admin-delete-client]
 verify_jwt = true
+
+[functions.payment-verify]
+verify_jwt = false   # called by Peach (unsigned); always re-checks the payment in the Peach API

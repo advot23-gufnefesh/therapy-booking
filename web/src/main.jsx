@@ -19,6 +19,10 @@ const Admin = isAdmin ? lazy(() => import("./admin/Admin.jsx")) : null;
 if (APP === "client" && window.location.hash.startsWith("#/admin")) {
   window.location.replace(window.location.pathname.replace(/\/?$/, "/") + "admin/");
 }
+// after paying, Peach may load our return page inside its frame: show it as the whole page instead
+if (APP === "client" && window.top !== window.self && window.location.hash.startsWith("#/paid/")) {
+  try { window.top.location.href = window.location.href; } catch {}
+}
 if (APP === "admin") document.title = "אדוות - ניהול תורים";
 
 function useHashRoute() {
