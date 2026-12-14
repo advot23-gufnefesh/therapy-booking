@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase, fmtTime, fmtDate, fmtFull, fmtNow, fmtWeekday, fmtDateShort, localKey, weekStartKey, addDays,
-  israelToDate, daysUntil, errText, paymentLink, verifyPayment, PAY_MINUTES, ORG_PHONE, ORG_WA, sendCancelAlert, signOut, therapistWord, waLink, bookingText, googleCalendarUrl, downloadIcs } from "../lib.js";
+  israelToDate, daysUntil, errText, paymentLink, verifyPayment, PAY_MINUTES, SESSION_PRICE, ORG_PHONE, ORG_WA, sendCancelAlert, signOut, therapistWord, waLink, bookingText, googleCalendarUrl, downloadIcs } from "../lib.js";
 import { useApp, TopBar, Modal } from "../ctx.jsx";
 
 // "having trouble? contact Advot" with a WhatsApp link to the organization
@@ -478,7 +478,7 @@ function BookingPanel({ myBookings, refreshKey, profile }) {
             </div>
           )}
           <div className="pay-box">
-            <span className="small"><strong>התור ייקבע רק לאחר התשלום.</strong> אחרי הלחיצה השעה נשמרת עבורך {PAY_MINUTES} דקות להשלמת התשלום.</span>
+            <span className="small">עלות הטיפול: <strong className="tnum">₪{SESSION_PRICE}</strong>. <strong>התור ייקבע רק לאחר התשלום.</strong> אחרי הלחיצה השעה נשמרת עבורך {PAY_MINUTES} דקות להשלמת התשלום.</span>
           </div>
           <div className="modal-actions">
             <button className="btn" onClick={book} disabled={busy || (pick.treatments.length > 1 && !pickType)}>{busy ? <span className="spinner" /> : "המשך לתשלום"}</button>

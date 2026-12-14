@@ -28,7 +28,8 @@ export function signOut() {
 export const TZ = "Asia/Jerusalem";
 // Peach payment page (campaign "wW7Pnuhjg"). Payment is required: a booking is confirmed only after it.
 const PEACH_CAMPAIGN = "wW7Pnuhjg";
-const PAYMENT_SUM = null;          // e.g. 150 to pre-fill the sum (ILS); null = the campaign's own setting
+const PAYMENT_SUM = null;          // the sum is fixed in the Peach campaign, so it is not sent in the link
+export const SESSION_PRICE = 40;   // ILS, shown to clients; the server refuses less (secret PEACH_MIN_AMOUNT)
 export const PAY_MINUTES = 15;     // how long an unpaid booking keeps its slot (matches book_slot)
 // "מטפל" / "מטפלת" / "מטפל/ת" by gender
 export const therapistWord = (g) => (g === "male" ? "מטפל" : g === "female" ? "מטפלת" : "מטפל/ת");
