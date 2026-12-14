@@ -45,7 +45,12 @@ async function readBody(req: Request): Promise<Record<string, unknown>> {
 
 /** Finds a processed Peach transaction for this booking that has not paid for another booking. */
 async function findPayment(bookingId: string, createdAt: string, email: string): Promise<Txn | null> {
-  const key = Deno.env.get("PEACH_API_KEY")!;
+  // tolerate a key pasted with terminal paste markers (ESC[200~ … ESC[201~), spaces, line breaks or "Bearer "
+  const key = (Deno.env.get("PEACH_API_KEY") ?? "").replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]/g, "").replace(/\x1b./g, "").replace(/^\s*Bearer\s+/i, "").replace(/[\s\p{Cf}]+/gu, "");
+  if (!/^[\x21-\x7e]+$/.test(key)) {   // diagnostics only, never the key itself
+    const bad = [...key].filter((c) => !/[\x21-\x7e]/.test(c)).map((c) => "U+" + c.codePointAt(0)!.toString(16));
+    throw new Error(`PEACH_KEY_INVALID_CHARS len=${key.length} bad=${[...new Set(bad)].slice(0, 5).join(",")} at=${[...key].findIndex((c) => !/[\x21-\x7e]/.test(c))}`);
+  }
   const min = Number(Deno.env.get("PEACH_MIN_AMOUNT") ?? "0") || 0;
   const startDate = new Date(new Date(createdAt).getTime() - 10 * 60_000).toISOString();
   const endDate = new Date(Date.now() + 5 * 60_000).toISOString();
