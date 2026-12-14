@@ -29,7 +29,7 @@ export const TZ = "Asia/Jerusalem";
 // Peach payment page (campaign "wW7Pnuhjg"). Payment is required: a booking is confirmed only after it.
 const PEACH_CAMPAIGN = "wW7Pnuhjg";
 const PAYMENT_SUM = null;          // e.g. 150 to pre-fill the sum (ILS); null = the campaign's own setting
-export const PAY_MINUTES = 30;     // how long an unpaid booking keeps its slot (matches book_slot)
+export const PAY_MINUTES = 15;     // how long an unpaid booking keeps its slot (matches book_slot)
 // "מטפל" / "מטפלת" / "מטפל/ת" by gender
 export const therapistWord = (g) => (g === "male" ? "מטפל" : g === "female" ? "מטפלת" : "מטפל/ת");
 const f = (opts) => new Intl.DateTimeFormat("he-IL", { timeZone: TZ, ...opts });

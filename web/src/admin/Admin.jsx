@@ -106,7 +106,7 @@ function PayCell({ row, onChange }) {
   );
 }
 
-// Peach payments that could not be attached to a booking (e.g. paid after the 30 minutes ran out)
+// Peach payments that could not be attached to a booking (e.g. paid after the 15 minutes ran out)
 function PaymentIssues() {
   const [rows, setRows] = useState([]);
   useEffect(() => {
