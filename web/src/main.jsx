@@ -2,6 +2,8 @@ import React, { useEffect, useState, useCallback, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { AppCtx, SkipLink, Spinner as Busy } from "./ctx.jsx";
 import "./styles.css";
+import { L, usePrefs } from "./prefs.js";
+import A11yMenu from "./A11yMenu.jsx";
 import { supabase, configured, APP } from "./lib.js";
 
 // Two separate sites are built from this code (see vite.config.js):
@@ -39,6 +41,7 @@ function useHashRoute() {
 const Spinner = () => <div className="center-load"><Busy /></div>;
 
 function App() {
+  usePrefs();   // re-render everything when the language or an accessibility choice changes
   const route = useHashRoute();
   const [session, setSession] = useState(undefined);
   const [toast, setToast] = useState(null);
@@ -74,7 +77,7 @@ function App() {
   }, [uid]);
 
   if (!configured) {
-    return <div className="center-load"><div className="card">חסרות הגדרות חיבור (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY).</div></div>;
+    return <div className="center-load"><div className="card">{L("חסרות הגדרות חיבור", "Missing connection settings")} (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY).</div></div>;
   }
   if (session === undefined || (session && ok === null)) return <Spinner />;
 
@@ -86,6 +89,7 @@ function App() {
   return (
     <AppCtx.Provider value={{ session, notify }}>
       <SkipLink />
+      <A11yMenu />
       <Suspense fallback={<Spinner />}>{page}</Suspense>
       <div role="status">{toast && <div className="toast">{toast}</div>}</div>
     </AppCtx.Provider>

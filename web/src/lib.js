@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { L, isEn } from "./prefs.js";
 
 export const APP = import.meta.env.VITE_APP === "admin" ? "admin" : "client";
 // separate browser storage per site, so the admin and client sign-ins never share or block each other
@@ -31,11 +32,11 @@ const PEACH_CAMPAIGN = "wW7Pnuhjg";
 const PAYMENT_SUM = null;          // e.g. 150 to pre-fill the sum (ILS); null = the campaign's own setting
 export const PAY_MINUTES = 15;     // how long an unpaid booking keeps its slot (matches book_slot)
 // "מטפל" / "מטפלת" / "מטפל/ת" by gender
-export const therapistWord = (g) => (g === "male" ? "מטפל" : g === "female" ? "מטפלת" : "מטפל/ת");
-const f = (opts) => new Intl.DateTimeFormat("he-IL", { timeZone: TZ, ...opts });
+export const therapistWord = (g) => L(g === "male" ? "מטפל" : g === "female" ? "מטפלת" : "מטפל/ת", "Therapist");
+const f = (opts) => new Intl.DateTimeFormat(isEn() ? "en-GB" : "he-IL", { timeZone: TZ, ...opts });
 export const fmtTime = (d) => f({ hour: "2-digit", minute: "2-digit" }).format(new Date(d));
 export const fmtDate = (d) => f({ day: "numeric", month: "long" }).format(new Date(d));
-export const fmtDateShort = (d) => f({ day: "numeric", month: "numeric" }).format(new Date(d));
+export const fmtDateShort = (d) => f({ day: "numeric", month: isEn() ? "short" : "numeric" }).format(new Date(d));
 export const fmtWeekday = (d) => f({ weekday: "long" }).format(new Date(d));
 export const fmtFull = (d) => f({ weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(d));
 export const fmtNow = (d) => f({ weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(d);
@@ -86,32 +87,38 @@ export const ORG_WA = "https://wa.me/972553103101";
 export const phoneDisplay = (p) => (p?.startsWith("972") ? "0" + p.slice(3) : p ?? "");
 export const waLink = (phone, text) => `https://wa.me/${encodeURIComponent(phone)}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
 
+// code → text, or [Hebrew, English] for messages a client can see
 const MESSAGES = {
-  INVALID_CREDENTIALS: "הפרטים שהוזנו אינם תואמים. בדקו את השם ומספר הטלפון.",
-  TOO_MANY_ATTEMPTS: "יותר מדי ניסיונות. נסו שוב בעוד כמה דקות.",
-  INVALID_INPUT: "חלק מהפרטים חסרים או אינם תקינים.",
-  PHONE_EXISTS: "מספר הטלפון הזה כבר רשום במערכת. אפשר להתחבר.",
-  EMAIL_EXISTS: "כתובת המייל הזו כבר רשומה במערכת.",
-  SLOT_TAKEN: "השעה הזו נתפסה הרגע. בחרו שעה אחרת.",
-  SLOT_UNAVAILABLE: "השעה הזו כבר לא זמינה.",
-  WEEK_LIMIT: "כבר יש לך פגישה בשבוע הזה. אפשר לקבוע פגישה אחת בשבוע.",
-  NOT_PAID: "התור עוד לא שולם.",
-  CANNOT_CANCEL: "ניתן לבטל עד 24 שעות לפני הטיפול. לביטול מאוחר יותר צרו קשר עם הארגון.",
-  INVALID_PHONE: "יש להזין מספר טלפון ישראלי תקין (למשל 050-1234567).",
-  INVALID_EMAIL: "כתובת המייל אינה תקינה או שאינה יכולה לקבל מיילים.",
-  PENDING_EXISTS: "יש לך כבר תור שממתין לתשלום. יש להשלים את התשלום או לבטל אותו לפני שמירת תור נוסף.",
-  SESSION_REPLACED: "נכנסת לחשבון ממכשיר או חלון אחר, ולכן החיבור כאן נותק. יש להתחבר מחדש.",
+  NEED_FIRST: ["יש למלא שם פרטי.", "Enter your first name."],
+  NEED_LAST: ["יש למלא שם משפחה.", "Enter your last name."],
+  NEED_EMAIL: ["יש למלא כתובת אימייל.", "Enter your email address."],
+  NEED_PHONE: ["יש למלא מספר טלפון.", "Enter your phone number."],
+  BAD_EMAIL: ["כתובת האימייל אינה תקינה. לדוגמה: name@example.com", "This email address is not valid. Example: name@example.com"],
+  INVALID_CREDENTIALS: ["הפרטים שהוזנו אינם תואמים. בדקו את השם ומספר הטלפון.", "These details don't match. Check your name and phone number."],
+  TOO_MANY_ATTEMPTS: ["יותר מדי ניסיונות. נסו שוב בעוד כמה דקות.", "Too many attempts. Try again in a few minutes."],
+  INVALID_INPUT: ["חלק מהפרטים חסרים או אינם תקינים.", "Some details are missing or not valid."],
+  PHONE_EXISTS: ["מספר הטלפון הזה כבר רשום במערכת. אפשר להתחבר.", "This phone number is already registered. You can sign in."],
+  EMAIL_EXISTS: ["כתובת המייל הזו כבר רשומה במערכת.", "This email address is already registered."],
+  SLOT_TAKEN: ["השעה הזו נתפסה הרגע. בחרו שעה אחרת.", "This time was just taken. Choose another one."],
+  SLOT_UNAVAILABLE: ["השעה הזו כבר לא זמינה.", "This time is no longer available."],
+  WEEK_LIMIT: ["כבר יש לך פגישה בשבוע הזה. אפשר לקבוע פגישה אחת בשבוע.", "You already have an appointment this week. You can book one per week."],
+  NOT_PAID: ["התור עוד לא שולם.", "This appointment hasn't been paid for yet."],
+  CANNOT_CANCEL: ["ניתן לבטל עד 24 שעות לפני הטיפול. לביטול מאוחר יותר צרו קשר עם הארגון.", "You can cancel up to 24 hours before the session. For a later cancellation, contact Advot."],
+  INVALID_PHONE: ["יש להזין מספר טלפון ישראלי תקין (למשל 050-1234567).", "Enter a valid Israeli phone number, for example 050-1234567."],
+  INVALID_EMAIL: ["כתובת המייל אינה תקינה או שאינה יכולה לקבל מיילים.", "This email address is not valid or cannot receive mail."],
+  PENDING_EXISTS: ["יש לך כבר תור שממתין לתשלום. יש להשלים את התשלום או לבטל אותו לפני שמירת תור נוסף.", "You already have an appointment waiting for payment. Pay for it or cancel it before booking another."],
+  SESSION_REPLACED: ["נכנסת לחשבון ממכשיר או חלון אחר, ולכן החיבור כאן נותק. יש להתחבר מחדש.", "You signed in from another device or window, so this one was signed out. Sign in again."],
   HAS_FUTURE_BOOKINGS: "יש למטפל/ת תורים עתידיים. יש לבטל אותם קודם, או לחסום את המטפל/ת.",
-  SLOT_HELD: "מישהו אחר בוחר בשעה הזו כרגע. נסו שעה אחרת או חזרו בעוד כמה דקות.",
-  NOT_AUTHORIZED: "אין הרשאה לפעולה זו.",
-  TREATMENT_REQUIRED: "יש לבחור סוג טיפול.",
-  INVALID_TREATMENT: "סוג הטיפול שנבחר אינו זמין אצל המטפל/ת הזה/ו.",
+  SLOT_HELD: ["מישהו אחר בוחר בשעה הזו כרגע. נסו שעה אחרת או חזרו בעוד כמה דקות.", "Someone else is choosing this time right now. Try another time, or come back in a few minutes."],
+  NOT_AUTHORIZED: ["אין הרשאה לפעולה זו.", "You don't have permission to do this."],
+  TREATMENT_REQUIRED: ["יש לבחור סוג טיפול.", "Choose a treatment type."],
+  INVALID_TREATMENT: ["סוג הטיפול שנבחר אינו זמין אצל המטפל/ת הזה/ו.", "This therapist doesn't offer the treatment type you chose."],
   duplicate: "השם הזה כבר קיים ברשימה.",
 };
 export function errText(e) {
   const code = typeof e === "string" ? e : e?.error ?? e?.message ?? "";
-  for (const k of Object.keys(MESSAGES)) if (String(code).includes(k)) return MESSAGES[k];
-  return "משהו השתבש. נסו שוב.";
+  for (const k of Object.keys(MESSAGES)) if (String(code).includes(k)) return Array.isArray(MESSAGES[k]) ? L(...MESSAGES[k]) : MESSAGES[k];
+  return L("משהו השתבש. נסו שוב.", "Something went wrong. Try again.");
 }
 
 export async function callAuth(payload) {
@@ -167,26 +174,26 @@ export async function verifyPayment(bookingId) {
 }
 
 // ---------- share a booking: WhatsApp-to-self and calendar ----------
-const ORG = "אדוות - ארגון משפחות הפצועים";
+const org = () => L("אדוות - ארגון משפחות הפצועים", "Advot");
 const siteUrl = () => window.location.origin + window.location.pathname;
 
 // b: { starts_at, ends_at, therapist_name, therapist_gender, treatment_name }
 export function bookingText(b) {
   return [
-    `התור שלי באדוות ✅`,
+    L("התור שלי באדוות ✅", "My appointment at Advot ✅"),
     "",
     `📅 ${fmtFull(b.starts_at)}`,
     `🕐 ${fmtTime(b.starts_at)}–${fmtTime(b.ends_at)}`,
     `👤 ${therapistWord(b.therapist_gender)}: ${b.therapist_name}`,
-    b.treatment_name ? `🔹 סוג טיפול: ${b.treatment_name}` : null,
+    b.treatment_name ? `🔹 ${L("סוג טיפול", "Treatment")}: ${b.treatment_name}` : null,
     "",
-    `ניתן לבטל עד 24 שעות לפני הטיפול: ${siteUrl()}`,
+    `${L("ניתן לבטל עד 24 שעות לפני הטיפול", "You can cancel up to 24 hours before the session")}: ${siteUrl()}`,
   ].filter((l) => l !== null).join("\n");
 }
 
 const calStamp = (d) => new Date(d).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-const calTitle = (b) => `טיפול באדוות${b.treatment_name ? ` – ${b.treatment_name}` : ""}`;
-const calDetails = (b) => `${therapistWord(b.therapist_gender)}: ${b.therapist_name}\nניתן לבטל עד 24 שעות לפני הטיפול: ${siteUrl()}\n${ORG}`;
+const calTitle = (b) => `${L("טיפול באדוות", "Session at Advot")}${b.treatment_name ? ` – ${b.treatment_name}` : ""}`;
+const calDetails = (b) => `${therapistWord(b.therapist_gender)}: ${b.therapist_name}\n${L("ניתן לבטל עד 24 שעות לפני הטיפול", "You can cancel up to 24 hours before the session")}: ${siteUrl()}\n${org()}`;
 
 export function googleCalendarUrl(b) {
   const q = new URLSearchParams({

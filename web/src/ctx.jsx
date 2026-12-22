@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef } from "react";
-import { signOut } from "./lib.js";
+import { signOut, APP } from "./lib.js";
+import { L, isEn, setPrefs } from "./prefs.js";
 
 export const AppCtx = createContext(null);
 export const useApp = () => useContext(AppCtx);
@@ -11,30 +12,40 @@ export const LOGO_SRC = `${BASE}logo-wide.png`;
 export function Logo({ height }) {
   return (
     <span className="logo-chip">
-      <img src={LOGO_SRC} alt="אדוות - ארגון משפחות הפצועים" style={height ? { height } : undefined} />
+      <img src={LOGO_SRC} alt={L("אדוות - ארגון משפחות הפצועים", "Advot")} style={height ? { height } : undefined} />
     </span>
   );
 }
 
-export const Spinner = () => <span className="spinner-wrap" role="status"><span className="spinner" aria-hidden="true" style={{ display: "inline-block", verticalAlign: "middle" }} /><span className="sr-only">טוען…</span></span>;
+export const Spinner = () => <span className="spinner-wrap" role="status"><span className="spinner" aria-hidden="true" style={{ display: "inline-block", verticalAlign: "middle" }} /><span className="sr-only">{L("טוען…", "Loading…")}</span></span>;
 
 // page title for the browser tab and screen readers
 export function useTitle(title) {
-  useEffect(() => { document.title = `${title} | אדוות`; }, [title]);
+  useEffect(() => { document.title = `${title} | ${L("אדוות", "Advot")}`; }, [title]);
 }
+
+// shows the language you would switch to, written in that language
+export const LangSwitch = () => {
+  const to = isEn() ? "he" : "en";
+  return <button type="button" className="btn btn-quiet btn-sm" lang={to} onClick={() => setPrefs({ lang: to })}>{to === "en" ? "English" : "עברית"}</button>;
+};
+
+// names typed in Hebrew by the admin (therapists, treatment types): read and laid out as Hebrew inside English text
+export const Db = ({ children }) => (isEn() && /[\u0590-\u05FF]/.test(children ?? "") ? <bdi lang="he">{children}</bdi> : <>{children}</>);
 
 const focusMain = () => document.getElementById("main")?.focus();
 
 // first Tab stop: jump over the header (a button, because the site uses the URL hash for navigation)
-export const SkipLink = () => <button type="button" className="skip-link" onClick={focusMain}>דילוג לתוכן המרכזי</button>;
+export const SkipLink = () => <button type="button" className="skip-link" onClick={focusMain}>{L("דילוג לתוכן המרכזי", "Skip to main content")}</button>;
 
-export function TopBar({ title = "זימון תורים", children }) {
+export function TopBar({ title = L("זימון תורים", "Appointments"), children }) {
   return (
     <header className="topbar">
       <a className="brand" href="#/"><Logo /><span className="sub">{title}</span></a>
       <div className="topbar-actions">
         {children}
-        <button className="btn btn-quiet btn-sm" onClick={() => signOut()}>התנתקות</button>
+        {APP === "client" && <LangSwitch />}
+        <button className="btn btn-quiet btn-sm" onClick={() => signOut()}>{L("התנתקות", "Sign out")}</button>
       </div>
     </header>
   );
