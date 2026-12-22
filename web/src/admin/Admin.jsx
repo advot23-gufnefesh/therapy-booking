@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase, fmtTime, fmtDate, fmtFull, fmtDateShort, localKey, addDays, israelToDate, phoneDisplay, waLink,
   errText, sendConfirmation, sendCancelAlert, weekStartKey } from "../lib.js";
-import { useApp, TopBar, Modal } from "../ctx.jsx";
+import { useApp, TopBar, Modal, Spinner, useTitle } from "../ctx.jsx";
 import Schedule from "./Schedule.jsx";
 
 const ATT = { attended: ["הגיע/ה", "b-ok"], no_show: ["לא הגיע/ה", "b-bad"], pending: ["טרם סומן", "b-neutral"] };
@@ -10,19 +10,23 @@ const TABS = [["calendar", "יומן"], ["bookings", "הזמנות"], ["clients"
 export default function Admin() {
   const [tab, setTab] = useState(() => sessionStorage.getItem("admin-tab") || "calendar");
   const choose = (t) => { setTab(t); try { sessionStorage.setItem("admin-tab", t); } catch {} };
+  useTitle(`${TABS.find(([id]) => id === tab)?.[1] ?? "ניהול"} - ניהול תורים`);
   return (
     <div className="shell">
       <TopBar title="ניהול תורים"><ChangePassword /></TopBar>
-      <nav className="tabs" role="tablist">
+      <nav className="tabs" aria-label="תפריט ראשי">
         {TABS.map(([id, label]) => (
-          <button key={id} role="tab" className="tab" aria-selected={tab === id} onClick={() => choose(id)}>{label}</button>
+          <button key={id} className="tab" aria-current={tab === id ? "page" : undefined} onClick={() => choose(id)}>{label}</button>
         ))}
       </nav>
+      <main id="main" tabIndex={-1}>
+      <h1 className="sr-only">ניהול תורים – {TABS.find(([id]) => id === tab)?.[1]}</h1>
       <RefundAlerts />
       {tab === "calendar" && <CalendarTab />}
       {tab === "bookings" && <BookingsTab />}
       {tab === "clients" && <ClientsTab />}
       {tab === "schedule" && <Schedule />}
+      </main>
     </div>
   );
 }
@@ -138,10 +142,10 @@ function AttendanceToggle({ row, onChange }) {
   };
   const future = new Date(row.starts_at) > new Date();
   return (
-    <div className="seg" role="group" aria-label="נוכחות">
+    <div className="seg" role="group" aria-label={`נוכחות – ${row.first_name} ${row.last_name}`}>
       <button className="a" aria-pressed={row.attendance === "attended"} disabled={future} onClick={() => set("attended")}>הגיע/ה</button>
       <button className="n" aria-pressed={row.attendance === "no_show"} disabled={future} onClick={() => set("no_show")}>לא הגיע/ה</button>
-      <button className="p" aria-pressed={row.attendance === "pending"} onClick={() => set("pending")}>—</button>
+      <button className="p" aria-pressed={row.attendance === "pending"} aria-label="לא סומן" onClick={() => set("pending")}>—</button>
     </div>
   );
 }
@@ -225,7 +229,7 @@ function PaymentIssues() {
 
 function WhatsApp({ phone, name, when }) {
   const text = when ? `שלום ${name}, תזכורת לפגישה שלך ב${fmtFull(when)} בשעה ${fmtTime(when)}.` : `שלום ${name}, `;
-  return <a className="btn btn-wa btn-sm" href={waLink(phone, text)} target="_blank" rel="noopener noreferrer">WhatsApp</a>;
+  return <a className="btn btn-wa btn-sm" aria-label={`WhatsApp אל ${name}`} href={waLink(phone, text)} target="_blank" rel="noopener noreferrer">WhatsApp</a>;
 }
 
 // ------------------------------------------------------------------ calendar
@@ -276,22 +280,23 @@ function CalendarTab() {
 
       <section className="card">
         <div className="card-head">
-          <h2>{monthName}</h2>
+          <h2 aria-live="polite">{monthName}</h2>
           <div className="week-nav">
             <button className="btn btn-ghost btn-sm" aria-label="חודש קודם" onClick={() => shiftMonth(-1)}>→</button>
             <button className="btn btn-ghost btn-sm" onClick={() => { setMonth(today.slice(0, 7)); setSelected(today); }}>היום</button>
             <button className="btn btn-ghost btn-sm" aria-label="חודש הבא" onClick={() => shiftMonth(1)}>←</button>
           </div>
         </div>
-        <div className="cal-head">{WEEKDAYS.map((d) => <div key={d}>{d}</div>)}</div>
+        <div className="cal-head" aria-hidden="true">{WEEKDAYS.map((d) => <div key={d}>{d}</div>)}</div>
         <div className="cal">
           {Array.from({ length: 42 }, (_, i) => addDays(gridStart, i)).map((key) => {
             const evs = byDay[key] ?? [];
             const cls = ["cal-cell", key.slice(0, 7) !== month && "out", key === today && "today", key === selected && "sel"].filter(Boolean).join(" ");
             return (
-              <button key={key} className={cls} onClick={() => setSelected(key)} aria-label={`${fmtDate(key + "T12:00:00Z")}, ${evs.length} פגישות`}>
-                <span className="cal-num tnum">{Number(key.slice(8))}</span>
-                {evs.length > 0 && <span className="dot-count tnum">{evs.length}</span>}
+              <button key={key} className={cls} onClick={() => setSelected(key)}
+                aria-pressed={key === selected} aria-current={key === today ? "date" : undefined}>
+                <span className="cal-num tnum">{fmtDate(key + "T12:00:00Z").split(" ")[0]}<span className="sr-only"> {fmtDate(key + "T12:00:00Z").split(" ").slice(1).join(" ")}, {evs.length === 1 ? "פגישה אחת" : evs.length ? `${evs.length} פגישות` : "אין פגישות"}</span></span>
+                {evs.length > 0 && <span className="dot-count tnum" aria-hidden="true">{evs.length}</span>}
                 {evs.slice(0, 3).map((r) => (
                   <span key={r.booking_id} className={`ev ${r.status === "confirmed" ? r.attendance : "unpaid"}`}>{fmtTime(r.starts_at)} {r.first_name}</span>
                 ))}
@@ -304,7 +309,7 @@ function CalendarTab() {
 
       <section className="card day-detail">
         <div className="card-head"><h2>{fmtFull(selected + "T12:00:00Z")}</h2><span className="muted small">{dayRows.length} פגישות</span></div>
-        {rows === null ? <div className="empty"><span className="spinner" /></div>
+        {rows === null ? <div className="empty"><Spinner /></div>
           : dayRows.length === 0 ? <div className="empty">אין פגישות ביום הזה.</div>
           : <div className="agenda">
               {dayRows.map((r) => (
@@ -356,10 +361,10 @@ function BookingsTab() {
           <button className="chip" aria-pressed={range === "past"} onClick={() => setRange("past")}>60 הימים האחרונים</button>
         </div>
       </div>
-      {list === null ? <div className="empty"><span className="spinner" /></div>
+      {list === null ? <div className="empty"><Spinner /></div>
         : list.length === 0 ? <div className="empty">אין הזמנות בטווח הזה.</div>
         : <div className="table-wrap"><table className="t">
-            <thead><tr><th>מועד</th><th>מטופל/ת</th><th>מטפל/ת וסוג טיפול</th><th>תשלום ומייל אישור</th><th>נוכחות</th><th></th></tr></thead>
+            <thead><tr><th>מועד</th><th>מטופל/ת</th><th>מטפל/ת וסוג טיפול</th><th>תשלום ומייל אישור</th><th>נוכחות</th><th><span className="sr-only">פעולות</span></th></tr></thead>
             <tbody>
               {list.map((r) => (
                 <tr key={r.booking_id}>
@@ -371,7 +376,7 @@ function BookingsTab() {
                   <td className="actions">
                     <span className="inline-actions">
                       <WhatsApp phone={r.phone} name={r.first_name} when={r.starts_at} />
-                      {new Date(r.starts_at) > new Date() && <button className="btn btn-danger btn-sm" onClick={() => remove(r)}>ביטול</button>}
+                      {new Date(r.starts_at) > new Date() && <button className="btn btn-danger btn-sm" aria-label={`ביטול הפגישה של ${r.first_name} ${r.last_name}`} onClick={() => remove(r)}>ביטול</button>}
                     </span>
                   </td>
                 </tr>
@@ -411,12 +416,12 @@ function ClientsTab() {
     <section className="card">
       <div className="card-head">
         <div><h2>מטופלים רשומים</h2><p className="muted small" style={{ marginTop: 4 }}>{rows?.length ?? 0} רשומים</p></div>
-        <input className="input search" placeholder="חיפוש לפי שם, טלפון או מייל" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="input search" type="search" aria-label="חיפוש לפי שם, טלפון או מייל" placeholder="חיפוש לפי שם, טלפון או מייל" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
-      {rows === null ? <div className="empty"><span className="spinner" /></div>
+      {rows === null ? <div className="empty"><Spinner /></div>
         : list.length === 0 ? <div className="empty">לא נמצאו מטופלים.</div>
         : <div className="table-wrap"><table className="t">
-            <thead><tr><th>שם</th><th>טלפון</th><th>אימייל</th><th>פגישה הבאה</th><th>פגישות</th><th>הגעה</th><th></th></tr></thead>
+            <thead><tr><th>שם</th><th>טלפון</th><th>אימייל</th><th>פגישה הבאה</th><th>פגישות</th><th>הגעה</th><th><span className="sr-only">פעולות</span></th></tr></thead>
             <tbody>
               {list.map((r) => {
                 const marked = Number(r.attended) + Number(r.no_show);
@@ -429,12 +434,12 @@ function ClientsTab() {
                     <td className="tnum">{r.next_at ? `${fmtDateShort(r.next_at)} · ${fmtTime(r.next_at)}` : <span className="muted">—</span>}</td>
                     <td className="tnum">{r.total}</td>
                     <td>{rate === null ? <span className="muted">—</span> : (
-                      <span className="inline-actions"><span className="bar"><span style={{ width: `${rate}%` }} /></span><span className="tnum small">{rate}%</span></span>
+                      <span className="inline-actions"><span className="bar" aria-hidden="true"><span style={{ width: `${rate}%` }} /></span><span className="tnum small">{rate}%</span></span>
                     )}</td>
                     <td className="actions">
                       <span className="inline-actions">
                         <WhatsApp phone={r.phone} name={r.first_name} />
-                        <button className="btn btn-danger btn-sm" onClick={() => { setConfirmText(""); setToDelete(r); }}>מחיקה</button>
+                        <button className="btn btn-danger btn-sm" aria-label={`מחיקה של ${r.first_name} ${r.last_name}`} onClick={() => { setConfirmText(""); setToDelete(r); }}>מחיקה</button>
                       </span>
                     </td>
                   </tr>
@@ -458,7 +463,7 @@ function ClientsTab() {
             <input id="del-confirm" className="input" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} autoComplete="off" />
           </div>
           <div className="modal-actions">
-            <button className="btn btn-danger" onClick={remove} disabled={busy || confirmText.trim() !== "מחיקה"}>{busy ? <span className="spinner" /> : "מחיקה לצמיתות"}</button>
+            <button className="btn btn-danger" onClick={remove} disabled={busy || confirmText.trim() !== "מחיקה"}>{busy ? <Spinner /> : "מחיקה לצמיתות"}</button>
             <button className="btn btn-ghost" onClick={() => setToDelete(null)} disabled={busy}>ביטול</button>
           </div>
         </Modal>
@@ -499,7 +504,7 @@ function ChangePassword() {
             <div className="field"><label htmlFor="pw2">אימות סיסמה</label>
               <input id="pw2" name="pw2" type="password" className="input" dir="ltr" autoComplete="new-password" required minLength={10} /></div>
             <div className="modal-actions">
-              <button className="btn" disabled={busy}>{busy ? <span className="spinner" /> : "שמירה"}</button>
+              <button className="btn" disabled={busy}>{busy ? <Spinner /> : "שמירה"}</button>
               <button type="button" className="btn btn-ghost" onClick={() => setOpen(false)} disabled={busy}>ביטול</button>
             </div>
           </form>

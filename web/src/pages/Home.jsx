@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase, fmtTime, fmtDate, fmtFull, fmtNow, fmtWeekday, fmtDateShort, localKey, weekStartKey, addDays,
   israelToDate, daysUntil, errText, paymentLink, verifyPayment, PAY_MINUTES, ORG_PHONE, ORG_WA, sendCancelAlert, signOut, therapistWord, waLink, bookingText, googleCalendarUrl, downloadIcs } from "../lib.js";
-import { useApp, TopBar, Modal } from "../ctx.jsx";
+import { useApp, TopBar, Modal, Spinner, useTitle } from "../ctx.jsx";
 
 // "having trouble? contact Advot" with a WhatsApp link to the organization
 function ContactOrg({ text = "במידה וישנה בעיה יש לפנות לטלפון אדוות" }) {
@@ -17,6 +17,11 @@ const kickedEvent = "advot-session-replaced";
 const isKicked = (e) => String(e?.message ?? e ?? "").includes("SESSION_REPLACED");
 function kick() { window.dispatchEvent(new Event(kickedEvent)); }
 
+// tells screen-reader users once that a reservation is about to run out (the clock itself is not read out)
+const TimeWarning = ({ left }) => (
+  <span className="sr-only" role="status">{left > 0 && left <= 120_000 ? "נותרו פחות משתי דקות לשמירת השעה" : ""}</span>
+);
+
 function useNow() {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 30_000); return () => clearInterval(t); }, []);
@@ -28,6 +33,7 @@ const ATT = { attended: ["הגעת", "b-ok"], no_show: ["לא הגעת", "b-bad"
 export default function Home() {
   const { session, notify } = useApp();
   const now = useNow();
+  useTitle("זימון תורים");
   const [profile, setProfile] = useState(null);
   const [bookings, setBookings] = useState(null);
   const [toCancel, setToCancel] = useState(null);
@@ -86,6 +92,7 @@ export default function Home() {
   return (
     <div className="shell">
       <TopBar />
+      <main id="main" tabIndex={-1}>
       <section className="hello">
         <div>
           <p className="date tnum">{fmtNow(now)}</p>
@@ -109,7 +116,7 @@ export default function Home() {
                       <BookingActions b={b} phone={profile?.phone} />
                     </div>
                     {new Date(b.starts_at) - Date.now() > 24 * 3600 * 1000
-                      ? <button className="btn btn-danger btn-sm" onClick={() => setToCancel(b)}>ביטול</button>
+                      ? <button className="btn btn-danger btn-sm" aria-label={`ביטול הפגישה ב${fmtDate(b.starts_at)}`} onClick={() => setToCancel(b)}>ביטול</button>
                       : <span className="muted small">לא ניתן לבטל (פחות מ-24 שעות)</span>}
                   </li>
                 ))}
@@ -118,7 +125,7 @@ export default function Home() {
           )}
           <section className="card">
             <div className="card-head"><h2>טיפולים קודמים</h2><span className="muted small">{past.length} פגישות</span></div>
-            {bookings === null ? <div className="empty"><span className="spinner" /></div>
+            {bookings === null ? <div className="empty"><Spinner /></div>
               : past.length === 0 ? <div className="empty">עוד אין טיפולים קודמים.</div>
               : <ul className="history">
                   {past.map((b) => (
@@ -135,6 +142,7 @@ export default function Home() {
         </div>
         <BookingPanel myBookings={bookings ?? []} refreshKey={refreshKey} profile={profile} />
       </div>
+      </main>
 
       {kicked && (
         <Modal onClose={signOut}>
@@ -163,7 +171,7 @@ export default function Home() {
             <div><span className="muted">{therapistWord(toCancel.therapist_gender)}</span><strong>{toCancel.therapist_name}</strong></div>
           </div>
           <div className="modal-actions">
-            <button className="btn btn-danger" onClick={doCancel} disabled={cancelBusy}>{cancelBusy ? <span className="spinner" /> : "כן, לבטל"}</button>
+            <button className="btn btn-danger" onClick={doCancel} disabled={cancelBusy}>{cancelBusy ? <Spinner /> : "כן, לבטל"}</button>
             <button className="btn btn-ghost" onClick={() => setToCancel(null)} disabled={cancelBusy}>חזרה</button>
           </div>
         </Modal>
@@ -175,18 +183,21 @@ export default function Home() {
 // WhatsApp-to-self + add to calendar, for one booking
 function BookingActions({ b, phone, onDark }) {
   const [open, setOpen] = useState(false);
-  const cls = `btn btn-sm ${onDark ? "btn-ghost" : "btn-ghost"}`;
+  const btn = useRef(null);
+  const cls = "btn btn-sm btn-ghost";
   return (
     <div className="share-row">
       <a className="btn btn-wa btn-sm" href={waLink(phone || "", bookingText(b))} target="_blank" rel="noopener noreferrer">
         שליחה לווטסאפ שלי
       </a>
-      <div className="cal-menu">
-        <button type="button" className={cls} aria-expanded={open} onClick={() => setOpen(!open)}>הוספה ליומן ▾</button>
+      <div className="cal-menu"
+        onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}
+        onKeyDown={(e) => { if (open && e.key === "Escape") { e.stopPropagation(); setOpen(false); btn.current?.focus(); } }}>
+        <button type="button" ref={btn} className={cls} aria-expanded={open} onClick={() => setOpen(!open)}>הוספה ליומן ▾</button>
         {open && (
-          <div className="cal-pop" role="menu" onMouseLeave={() => setOpen(false)}>
-            <a role="menuitem" href={googleCalendarUrl(b)} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>Google Calendar</a>
-            <button role="menuitem" type="button" onClick={() => { downloadIcs(b); setOpen(false); }}>iPhone / Apple / Outlook</button>
+          <div className="cal-pop" onMouseLeave={() => setOpen(false)}>
+            <a href={googleCalendarUrl(b)} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>Google Calendar</a>
+            <button type="button" onClick={() => { downloadIcs(b); setOpen(false); }}>iPhone / Apple / Outlook</button>
           </div>
         )}
       </div>
@@ -210,10 +221,11 @@ function PendingCard({ b, profile, onCancel, onPaid }) {
   const left = useCountdown(b.payment_expires_at);
   if (left === 0) return null;   // expired: the slot is free again
   return (
-    <section className="card pending-card" aria-live="polite">
+    <section className="card pending-card">
+      <TimeWarning left={left} />
       <div className="card-head">
         <h2>התור ממתין לתשלום</h2>
-        <span className="hold-timer" style={{ margin: 0 }}><span>שמור עוד</span><strong className="tnum">{mmss(left)}</strong></span>
+        <span className="hold-timer" role="timer" style={{ margin: 0 }}><span>שמור עוד</span><strong className="tnum">{mmss(left)}</strong></span>
       </div>
       <div className="summary">
         <div><span className="muted">מועד</span><strong className="tnum">{fmtFull(b.starts_at)}, {fmtTime(b.starts_at)}</strong></div>
@@ -257,9 +269,10 @@ function PaymentCheck({ id, phone, onClose }) {
 
   return (
     <Modal onClose={onClose}>
+      <div aria-live="polite">
       {state === "checking" && <>
         <h2>בודקים את התשלום…</h2>
-        <div className="empty"><span className="spinner" /></div>
+        <div className="empty"><Spinner /></div>
         <p className="muted small">זה לוקח בדרך כלל כמה שניות. אין צורך לרענן את הדף.</p>
       </>}
       {state === "confirmed" && <>
@@ -292,6 +305,7 @@ function PaymentCheck({ id, phone, onClose }) {
         <p className="muted">נסו שוב בעוד רגע. אם שילמתם, התור יאושר אוטומטית ברגע שהאישור יתקבל.</p>
       </>}
       {state !== "checking" && state !== "confirmed" && <p style={{ marginTop: 10 }}><ContactOrg /></p>}
+      </div>
       {state !== "checking" && <div className="modal-actions"><button className="btn btn-ghost" onClick={onClose}>סגירה</button></div>}
     </Modal>
   );
@@ -409,7 +423,7 @@ function BookingPanel({ myBookings, refreshKey, profile }) {
         </div>
         <div className="week-nav">
           <button className="btn btn-ghost btn-sm" aria-label="שבוע קודם" disabled={week <= thisWeek} onClick={() => setWeek(addDays(week, -7))}>→</button>
-          <span className="week-label tnum">{fmtDateShort(week + "T12:00:00Z")} – {fmtDateShort(addDays(week, 6) + "T12:00:00Z")}</span>
+          <span className="week-label tnum" aria-live="polite">{fmtDateShort(week + "T12:00:00Z")} – {fmtDateShort(addDays(week, 6) + "T12:00:00Z")}</span>
           <button className="btn btn-ghost btn-sm" aria-label="שבוע הבא" disabled={week >= addDays(thisWeek, 49)} onClick={() => setWeek(addDays(week, 7))}>←</button>
         </div>
       </div>
@@ -434,19 +448,19 @@ function BookingPanel({ myBookings, refreshKey, profile }) {
 
       {hasThisWeek && <div className="alert alert-ok">כבר קבעת פגישה לשבוע הזה. אפשר לעבור לשבוע אחר.</div>}
 
-      {slots === null ? <div className="empty"><span className="spinner" /></div>
+      {slots === null ? <div className="empty"><Spinner /></div>
         : days.length === 0 ? <div className="empty">אין שעות פנויות בשבוע הזה עדיין.</div>
         : <div className="days">
             {days.map(([key, list]) => (
               <div className="day" key={key}>
-                <div className="day-head"><strong>{fmtWeekday(key + "T12:00:00Z")}</strong><span className="muted small tnum">{fmtDateShort(key + "T12:00:00Z")}</span></div>
+                <div className="day-head"><h3>{fmtWeekday(key + "T12:00:00Z")}</h3><span className="muted small tnum">{fmtDateShort(key + "T12:00:00Z")}</span></div>
                 <div className="slot-list">
                   {list.map((s) => (
                     <button key={s.slot_id} className={`slot${s.is_mine ? " mine" : ""}`}
-                      disabled={s.is_taken || hasThisWeek} onClick={() => openPick(s)}
-                      aria-label={`${fmtTime(s.starts_at)} עם ${s.therapist_name}${s.is_taken ? " – תפוס" : ""}`}>
+                      disabled={s.is_taken || hasThisWeek} onClick={() => openPick(s)}>
                       <span className="tnum" style={{ fontWeight: 600 }}>{fmtTime(s.starts_at)}</span>
                       <span className="who">{s.is_mine ? "שלך" : s.is_taken ? "תפוס" : s.therapist_name}</span>
+                      <span className="sr-only">{`${fmtWeekday(s.starts_at)} ${fmtDate(s.starts_at)}`}</span>
                     </button>
                   ))}
                 </div>
@@ -457,7 +471,8 @@ function BookingPanel({ myBookings, refreshKey, profile }) {
       {pick && (
         <Modal onClose={() => !busy && closePick()}>
           <h2>אישור הזמנה</h2>
-          <div className="hold-timer" role="timer" aria-live="off">
+          <TimeWarning left={left} />
+          <div className="hold-timer" role="timer">
             <span>השעה שמורה עבורך עוד</span>
             <strong className="tnum">{Math.floor(left / 60000)}:{String(Math.floor((left % 60000) / 1000)).padStart(2, "0")}</strong>
           </div>
@@ -481,7 +496,7 @@ function BookingPanel({ myBookings, refreshKey, profile }) {
             <span className="small"><strong>התור ייקבע רק לאחר התשלום.</strong> אחרי הלחיצה השעה נשמרת עבורך {PAY_MINUTES} דקות להשלמת התשלום.</span>
           </div>
           <div className="modal-actions">
-            <button className="btn" onClick={book} disabled={busy || (pick.treatments.length > 1 && !pickType)}>{busy ? <span className="spinner" /> : "המשך לתשלום"}</button>
+            <button className="btn" onClick={book} disabled={busy || (pick.treatments.length > 1 && !pickType)}>{busy ? <Spinner /> : "המשך לתשלום"}</button>
             <button className="btn btn-ghost" onClick={closePick} disabled={busy}>חזרה</button>
           </div>
         </Modal>

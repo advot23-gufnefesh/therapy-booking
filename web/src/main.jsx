@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
-import { AppCtx } from "./ctx.jsx";
+import { AppCtx, SkipLink, Spinner as Busy } from "./ctx.jsx";
 import "./styles.css";
 import { supabase, configured, APP } from "./lib.js";
 
@@ -36,7 +36,7 @@ function useHashRoute() {
   return route;
 }
 
-const Spinner = () => <div className="center-load"><span className="spinner" /></div>;
+const Spinner = () => <div className="center-load"><Busy /></div>;
 
 function App() {
   const route = useHashRoute();
@@ -46,7 +46,7 @@ function App() {
   const notify = useCallback((msg) => {
     setToast(msg);
     clearTimeout(window.__t);
-    window.__t = setTimeout(() => setToast(null), 3500);
+    window.__t = setTimeout(() => setToast(null), 7000);
   }, []);
 
   useEffect(() => {
@@ -85,8 +85,9 @@ function App() {
 
   return (
     <AppCtx.Provider value={{ session, notify }}>
+      <SkipLink />
       <Suspense fallback={<Spinner />}>{page}</Suspense>
-      {toast && <div className="toast" role="status">{toast}</div>}
+      <div role="status">{toast && <div className="toast">{toast}</div>}</div>
     </AppCtx.Provider>
   );
 }

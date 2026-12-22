@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase, fmtTime, fmtWeekday, fmtDateShort, localKey, addDays, israelToDate, weekStartKey, errText, therapistWord } from "../lib.js";
-import { useApp } from "../ctx.jsx";
+import { useApp, Spinner } from "../ctx.jsx";
 
 const DAY_NAMES = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
 
@@ -78,13 +78,13 @@ export default function Schedule() {
             <ul className="history">
               {types.map((t) => (
                 <li key={t.id}>
-                  <span style={{ fontWeight: 600, opacity: t.active ? 1 : .5 }}>{t.name}</span>
+                  <span className={t.active ? "" : "muted"} style={{ fontWeight: 600 }}>{t.name}</span>
                   <span className="inline-actions">
                     {!t.active && <span className="badge b-warn">חסום</span>}
-                    <button className="btn btn-quiet btn-sm" title="חסום = לא יוצג למטופלים ולא ניתן להזמין אותו"
+                    <button className="btn btn-quiet btn-sm" aria-label={`${t.active ? "חסימה" : "ביטול חסימה"} של ${t.name}`} title="חסום = לא יוצג למטופלים ולא ניתן להזמין אותו"
                       onClick={() => run(supabase.from("treatment_types").update({ active: !t.active }).eq("id", t.id))}>
                       {t.active ? "חסימה" : "ביטול חסימה"}</button>
-                    <button className="btn btn-danger btn-sm" onClick={() => removeType(t)}>מחיקה</button>
+                    <button className="btn btn-danger btn-sm" aria-label={`מחיקה של ${t.name}`} onClick={() => removeType(t)}>מחיקה</button>
                   </span>
                 </li>
               ))}
@@ -105,11 +105,11 @@ export default function Schedule() {
             <div className="field"><label htmlFor="tt">תפקיד (רשות)</label><input id="tt" name="title" className="input" maxLength={80} /></div>
             <button className="btn btn-block">הוספה</button>
           </form>
-          {therapists === null ? <div className="empty"><span className="spinner" /></div>
+          {therapists === null ? <div className="empty"><Spinner /></div>
             : therapists.length === 0 ? <div className="empty">עוד לא נוספו מטפלים.</div>
             : <div className="agenda">
                 {therapists.map((t) => (
-                  <div key={t.id} className="therapist-card" style={{ opacity: t.active ? 1 : .6 }}>
+                  <div key={t.id} className="therapist-card">
                     <div className="therapist-row">
                       <div>
                         <div style={{ fontWeight: 600 }}>{t.name}</div>
@@ -121,10 +121,10 @@ export default function Schedule() {
                           <option value="">מגדר לא הוגדר</option><option value="female">אישה</option><option value="male">גבר</option>
                         </select>
                         {!t.active && <span className="badge b-warn">חסום/ה</span>}
-                        <button className="btn btn-quiet btn-sm" title="חסימה = השעות שלו/ה לא יוצגו למטופלים ולא ניתן להזמין"
+                        <button className="btn btn-quiet btn-sm" aria-label={`${t.active ? "חסימה" : "ביטול חסימה"} של ${t.name}`} title="חסימה = השעות שלו/ה לא יוצגו למטופלים ולא ניתן להזמין"
                           onClick={() => run(supabase.from("therapists").update({ active: !t.active }).eq("id", t.id))}>
                           {t.active ? "חסימה" : "ביטול חסימה"}</button>
-                        <button className="btn btn-danger btn-sm" onClick={() => removeTherapist(t)}>מחיקה</button>
+                        <button className="btn btn-danger btn-sm" aria-label={`מחיקה של ${t.name}`} onClick={() => removeTherapist(t)}>מחיקה</button>
                       </span>
                     </div>
                     {activeTypes.length > 0 && (
@@ -243,7 +243,7 @@ function SlotsEditor({ therapists }) {
         <h2>שעות פנויות</h2>
         <div className="week-nav">
           <button className="btn btn-ghost btn-sm" aria-label="שבוע קודם" onClick={() => setWeek(addDays(week, -7))}>→</button>
-          <span className="week-label tnum">{fmtDateShort(week + "T12:00:00Z")} – {fmtDateShort(addDays(week, 6) + "T12:00:00Z")}</span>
+          <span className="week-label tnum" aria-live="polite">{fmtDateShort(week + "T12:00:00Z")} – {fmtDateShort(addDays(week, 6) + "T12:00:00Z")}</span>
           <button className="btn btn-ghost btn-sm" aria-label="שבוע הבא" onClick={() => setWeek(addDays(week, 7))}>←</button>
         </div>
       </div>
@@ -253,8 +253,8 @@ function SlotsEditor({ therapists }) {
           {therapists.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select></div>
 
-      <div className="field"><label>ימים</label>
-        <div className="weekday-picks">
+      <div className="field"><span className="label" id="days-l">ימים</span>
+        <div className="weekday-picks" role="group" aria-labelledby="days-l">
           {DAY_NAMES.map((n, i) => (
             <label key={i}><input type="checkbox" checked={days.includes(i)}
               onChange={(e) => setDays(e.target.checked ? [...days, i].sort() : days.filter((d) => d !== i))} />{n}</label>
@@ -273,19 +273,19 @@ function SlotsEditor({ therapists }) {
         <button className="btn btn-ghost" onClick={copyPrevWeek} disabled={busy}>העתקה מהשבוע הקודם</button>
       </div>
 
-      {slots === null ? <div className="empty"><span className="spinner" /></div>
+      {slots === null ? <div className="empty"><Spinner /></div>
         : byDay.length === 0 ? <div className="empty">אין שעות מוגדרות לשבוע הזה.</div>
         : <div className="days">
             {byDay.map(([key, list]) => (
               <div className="day" key={key}>
-                <div className="day-head"><strong>{fmtWeekday(key + "T12:00:00Z")}</strong><span className="muted small tnum">{fmtDateShort(key + "T12:00:00Z")}</span></div>
+                <div className="day-head"><h3>{fmtWeekday(key + "T12:00:00Z")}</h3><span className="muted small tnum">{fmtDateShort(key + "T12:00:00Z")}</span></div>
                 <div className="slot-list">
                   {list.map((s) => (
                     <div key={s.id} className={`slot${s.bookings?.length ? " mine" : ""}`} style={{ cursor: "default" }}>
                       <span className="tnum" style={{ fontWeight: 600 }}>{fmtTime(s.starts_at)}</span>
                       {s.bookings?.length
                         ? <span className="who">הוזמן</span>
-                        : <button className="btn btn-quiet btn-sm" style={{ padding: "2px 6px" }} aria-label="מחיקת שעה" onClick={() => removeSlot(s)}>✕</button>}
+                        : <button className="btn btn-quiet btn-sm" style={{ padding: "2px 6px", minWidth: 28, minHeight: 28 }} aria-label={`מחיקת השעה ${fmtTime(s.starts_at)}, ${fmtWeekday(s.starts_at)}`} onClick={() => removeSlot(s)}>✕</button>}
                     </div>
                   ))}
                 </div>
