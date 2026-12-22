@@ -41,6 +41,7 @@ export default function Home() {
   const [cancelBusy, setCancelBusy] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [kicked, setKicked] = useState(false);
+  const [homeKey, setHomeKey] = useState(0);   // the logo brings the booking panel back to this week, no filters
 
   // only the most recent sign-in may act; check now and then, and react at once to a refused action
   useEffect(() => {
@@ -94,7 +95,7 @@ export default function Home() {
 
   return (
     <div className="shell">
-      <TopBar />
+      <TopBar onHome={() => { setHomeKey((k) => k + 1); loadBookings(); }} />
       <main id="main" tabIndex={-1}>
       <section className="hello">
         <div>
@@ -143,7 +144,7 @@ export default function Home() {
                 </ul>}
           </section>
         </div>
-        <BookingPanel myBookings={bookings ?? []} refreshKey={refreshKey} profile={profile} />
+        <BookingPanel key={homeKey} myBookings={bookings ?? []} refreshKey={refreshKey} profile={profile} />
       </div>
       </main>
 

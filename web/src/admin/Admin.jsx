@@ -13,7 +13,7 @@ export default function Admin() {
   useTitle(`${TABS.find(([id]) => id === tab)?.[1] ?? "ניהול"} - ניהול תורים`);
   return (
     <div className="shell">
-      <TopBar title="ניהול תורים"><ChangePassword /></TopBar>
+      <TopBar title="ניהול תורים" onHome={() => choose("calendar")}><ChangePassword /></TopBar>
       <nav className="tabs" aria-label="תפריט ראשי">
         {TABS.map(([id, label]) => (
           <button key={id} className="tab" aria-current={tab === id ? "page" : undefined} onClick={() => choose(id)}>{label}</button>

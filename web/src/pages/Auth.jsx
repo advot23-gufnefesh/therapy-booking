@@ -35,7 +35,7 @@ function greeting() {
 }
 
 // welcome: the name to greet instead of the time of day; card: "in" | "leaving" | "gone"
-function AuthLayout({ children, welcome, card = "in" }) {
+function AuthLayout({ children, welcome, card = "in", onHome }) {
   const wrap = useRef(null);
   const [ripples, setRipples] = useState([]);
   const ripple = (x, y) => {
@@ -61,7 +61,9 @@ function AuthLayout({ children, welcome, card = "in" }) {
     <div className={`auth-wrap${card === "gone" ? " welcoming" : ""}`} ref={wrap} onPointerDown={touch} onFocus={fieldFocus}>
       <Water ripples={ripples} />
       <header className="auth-top">
-        <div className="auth-logo"><img src={LOGO_SRC} alt={L("אדוות - ארגון משפחות הפצועים", "Advot")} /></div>
+        <a className="auth-logo" href="#/" onClick={onHome}>
+          <img src={LOGO_SRC} alt={L("אדוות - ארגון משפחות הפצועים, לדף הפתיחה", "Advot, back to the start")} />
+        </a>
         <LangSwitch />
       </header>
       <main className="auth-main" id="main" tabIndex={-1}>
@@ -163,9 +165,15 @@ export function Login() {
     return () => clearTimeout(t);
   }, [step]);
 
+  // the logo: start over from an empty name step
+  const restart = () => {
+    if (step === "name") return;
+    setName({ first: "", last: "" }); setReturned(true); setStep("name");
+  };
+
   const greeted = step === "welcome" || step === "phone";
   return (
-    <AuthLayout welcome={greeted ? `${name.first} ${name.last}` : ""} card={step === "leaving" ? "leaving" : step === "welcome" ? "gone" : "in"}>
+    <AuthLayout welcome={greeted ? `${name.first} ${name.last}` : ""} onHome={restart} card={step === "leaving" ? "leaving" : step === "welcome" ? "gone" : "in"}>
       {step === "phone"
         ? <PhoneStep name={name} onBack={() => { setReturned(true); setStep("name"); }} />
         : <NameStep name={name} focus={returned} onNext={(n) => { setName(n); setStep("leaving"); }} />}

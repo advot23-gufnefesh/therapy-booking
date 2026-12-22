@@ -38,10 +38,12 @@ const focusMain = () => document.getElementById("main")?.focus();
 // first Tab stop: jump over the header (a button, because the site uses the URL hash for navigation)
 export const SkipLink = () => <button type="button" className="skip-link" onClick={focusMain}>{L("דילוג לתוכן המרכזי", "Skip to main content")}</button>;
 
-export function TopBar({ title = L("זימון תורים", "Appointments"), children }) {
+// onHome: what "home" means on this site (the logo always leads there)
+export function TopBar({ title = L("זימון תורים", "Appointments"), onHome, children }) {
+  const home = (e) => { e.preventDefault(); onHome?.(); window.scrollTo({ top: 0 }); };
   return (
     <header className="topbar">
-      <a className="brand" href="#/"><Logo /><span className="sub">{title}</span></a>
+      <a className="brand" href="#/" onClick={home} aria-label={`${title} – ${L("אדוות, לדף הבית", "Advot, home page")}`}><Logo /><span className="sub">{title}</span></a>
       <div className="topbar-actions">
         {children}
         {APP === "client" && <LangSwitch />}

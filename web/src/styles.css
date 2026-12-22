@@ -322,7 +322,7 @@ table.t { width: 100%; border-collapse: collapse; font-size: 15px; }
 .logo-chip { display: inline-flex; align-items: center; background: #fff; border-radius: 12px; padding: 4px 10px; box-shadow: 0 0 0 1px var(--line); }
 .logo-chip img { display: block; height: 50px; width: auto; }
 .brand .sub { font-family: var(--font); font-size: 15px; font-weight: 600; color: var(--muted); }
-.auth-logo { background: #fff; border-radius: 16px; padding: 10px 16px; width: fit-content; box-shadow: 0 10px 30px -12px rgba(0,0,0,.35); }
+.auth-logo { display: block; background: #fff; border-radius: 16px; padding: 10px 16px; width: fit-content; box-shadow: 0 10px 30px -12px rgba(0,0,0,.35); }
 .auth-logo img { display: block; height: 72px; width: auto; }
 @media (max-width: 860px) {
   .auth-logo img { height: 56px; }
