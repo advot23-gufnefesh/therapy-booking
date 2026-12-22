@@ -29,10 +29,9 @@ function Water({ ripples }) {
 
 function greeting() {
   const h = Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: TZ }).format(new Date()));
-  if (h >= 5 && h < 12) return L("בוקר טוב, טוב שבאת", "Good morning, and welcome");
-  if (h >= 12 && h < 17) return L("צהריים טובים, טוב שבאת", "Good afternoon, and welcome");
-  if (h >= 17 && h < 22) return L("ערב טוב, טוב שבאת", "Good evening, and welcome");
-  return L("לילה טוב, טוב שבאת", "Hello, and welcome");
+  if (h >= 5 && h < 12) return L("בוקר טוב", "Good morning");
+  if (h >= 12 && h < 17) return L("צהריים טובים", "Good afternoon");
+  return L("ערב טוב", "Good evening");
 }
 
 // welcome: the name to greet instead of the time of day; card: "in" | "leaving" | "gone"
@@ -68,9 +67,9 @@ function AuthLayout({ children, welcome, card = "in" }) {
       <main className="auth-main" id="main" tabIndex={-1}>
         <div className="auth-hello" aria-live="polite">
           {welcome
-            ? <h1 key="welcome" className="auth-welcome">{L("ברוך הבא,", "Welcome,")} <bdi>{welcome}</bdi></h1>
+            ? <h1 key="welcome" className="auth-welcome">{greeting()}, <bdi>{welcome}</bdi></h1>
             : <>
-                <h1>{greeting()}</h1>
+                <h1>{greeting()}{L(", טוב שבאת", ", and welcome")}</h1>
                 <p>{L("כאן קובעים את הפגישה השבועית שלך: בוחרים שעה שנוחה לך, משלמים, ומקבלים אישור למייל.",
                   "Book your weekly session here: choose a time that suits you, pay, and get a confirmation by email.")}</p>
               </>}
@@ -198,7 +197,7 @@ function PhoneStep({ name, onBack }) {
   return (
     <form className="auth-form" onSubmit={submit} ref={form} noValidate>
       <h2>{L("אימות מספר הטלפון", "Verify your phone number")}</h2>
-      <p className="lead">{L("הקלידו את מספר הטלפון שאיתו נרשמת.", "Enter the phone number you registered with.")}</p>
+      <p className="lead">{L("הקלידו את מספר הטלפון שאיתו נרשמתם.", "Enter the phone number you registered with.")}</p>
       {error && <div className="alert alert-bad" role="alert" tabIndex={-1}>{errText(error)}</div>}
       <Phone bad={bad} />
       <button className="btn btn-block" disabled={busy}>{busy ? <Spinner /> : L("כניסה", "Sign in")}</button>
