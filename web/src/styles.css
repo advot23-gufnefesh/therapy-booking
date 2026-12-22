@@ -122,6 +122,9 @@ main:focus, .modal:focus, .alert:focus { outline: none; }
 .auth-card .input { padding-block: 14px; }
 .auth-switch { margin-top: 20px; text-align: center; color: var(--ink-2); }
 .auth-switch a { display: inline-block; padding: 4px; font-weight: 600; }
+.auth-email { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.auth-form #code { font-size: 26px; font-weight: 600; letter-spacing: .3em; text-align: center; font-variant-numeric: tabular-nums; }
+.auth-resend { text-align: center; color: var(--ink-2); font-size: 15px; }
 .auth-private { margin-top: 12px; text-align: center; color: var(--muted); font-size: 14px; }
 /* admin sign-in */
 .auth-panel { display: grid; place-items: center; padding: 40px 16px; }

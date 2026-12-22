@@ -90,10 +90,11 @@ function fieldProblem(name, value) {
   if (name === "last") return v ? "" : "NEED_LAST";
   if (name === "email") return !v ? "NEED_EMAIL" : /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) ? "" : "BAD_EMAIL";
   if (name === "phone") return !v ? "NEED_PHONE" : IL_PHONE.test(v.replace(/\D/g, "")) ? "" : "INVALID_PHONE";
+  if (name === "code") return v.replace(/\D/g, "").length === 6 ? "" : "NEED_CODE";
   return "";
 }
 // server answers that belong to one specific field
-const FIELD_OF = { INVALID_PHONE: "phone", PHONE_EXISTS: "phone", INVALID_EMAIL: "email", EMAIL_EXISTS: "email" };
+const FIELD_OF = { INVALID_PHONE: "phone", PHONE_EXISTS: "phone", INVALID_EMAIL: "email", EMAIL_EXISTS: "email", WRONG_CODE: "code" };
 
 function useSubmit(fields, fn) {
   const [busy, setBusy] = useState(false);
@@ -142,8 +143,8 @@ const Names = ({ bad, first, last }) => (
     <Field name="last" label={L("שם משפחה", "Last name")} bad={bad} defaultValue={last} autoComplete="family-name" maxLength={50} />
   </div>
 );
-const Phone = ({ bad, hint }) => (
-  <Field name="phone" label={L("מספר טלפון", "Phone number")} bad={bad} hint={hint} type="tel" dir="ltr" inputMode="tel" autoComplete="tel" placeholder="050-0000000" maxLength={16} />
+const Phone = ({ bad, hint, value }) => (
+  <Field name="phone" label={L("מספר טלפון", "Phone number")} bad={bad} hint={hint} defaultValue={value} type="tel" dir="ltr" inputMode="tel" autoComplete="tel" placeholder="050-0000000" maxLength={16} />
 );
 
 const PrivacyNote = () => (
@@ -214,29 +215,88 @@ function PhoneStep({ name, onBack }) {
   );
 }
 
+// Registration in two moments: the details → a code sent to the email address.
+// The account is created only once the code is right, so the address surely belongs to whoever registers.
 export function Register() {
   useTitle(L("הרשמה", "Register"));
   const opened = useRef(Date.now());
-  const { busy, error, bad, submit, form } = useSubmit(["first", "last", "email", "phone"], (fd) =>
-    callAuth({ action: "register", first_name: fd.get("first"), last_name: fd.get("last"), phone: fd.get("phone"), email: fd.get("email"),
-      website: fd.get("website") ?? "", form_ms: Date.now() - opened.current }));
+  const [details, setDetails] = useState(null);
+  const [codeId, setCodeId] = useState("");      // set = the code step is showing
+  const [returned, setReturned] = useState(false);
+  const requestCode = async (d) => {
+    const r = await callAuth({ action: "register", ...d, form_ms: Date.now() - opened.current });
+    setDetails(d); setCodeId(r.code_id);
+  };
   return (
     <AuthLayout>
-      <form className="auth-form" onSubmit={submit} ref={form} noValidate>
-        <h2>{L("הרשמה", "Register")}</h2>
-        <p className="lead">{L("פעם אחת בלבד. אחר כך מתחברים עם השם והטלפון.", "You only do this once. After that, you sign in with your name and phone number.")}</p>
-        {error && <div className="alert alert-bad" role="alert" tabIndex={-1}>{errText(error)}</div>}
-        <Names bad={bad} />
-        <Field name="email" label={L("אימייל", "Email")} bad={bad} type="email" dir="ltr" autoComplete="email" placeholder="name@example.com" maxLength={120} />
-        <Phone bad={bad} hint={L("מספר ישראלי בלבד", "Israeli numbers only")} />
-        {/* trap for bots: invisible to people, left empty by them */}
-        <div aria-hidden="true" className="sr-only">
-          <label htmlFor="website">אתר</label><input id="website" name="website" tabIndex={-1} autoComplete="off" />
-        </div>
-        <button className="btn btn-block" disabled={busy}>{busy ? <Spinner /> : L("יצירת חשבון", "Create account")}</button>
-        <p className="auth-switch">{L("כבר רשומים?", "Already registered?")} <a href="#/">{L("להתחברות", "Sign in")}</a></p>
-        <PrivacyNote />
-      </form>
+      {codeId
+        ? <CodeStep details={details} codeId={codeId} onResend={() => requestCode(details)} onBack={() => { setReturned(true); setCodeId(""); }} />
+        : <DetailsStep details={details} focus={returned} onSend={requestCode} />}
     </AuthLayout>
+  );
+}
+
+function DetailsStep({ details, focus, onSend }) {
+  const { busy, error, bad, submit, form } = useSubmit(["first", "last", "email", "phone"], (fd) =>
+    onSend({ first_name: clean(fd.get("first")), last_name: clean(fd.get("last")), phone: fd.get("phone"), email: clean(fd.get("email")), website: fd.get("website") ?? "" }));
+  useEffect(() => { if (focus) form.current?.elements.email.focus(); }, []);
+  return (
+    <form className="auth-form" onSubmit={submit} ref={form} noValidate>
+      <h2>{L("הרשמה", "Register")}</h2>
+      <p className="lead">{L("פעם אחת בלבד. אחר כך מתחברים עם השם והטלפון.", "You only do this once. After that, you sign in with your name and phone number.")}</p>
+      {error && <div className="alert alert-bad" role="alert" tabIndex={-1}>{errText(error)}</div>}
+      <Names bad={bad} first={details?.first_name} last={details?.last_name} />
+      <Field name="email" label={L("אימייל", "Email")} bad={bad} defaultValue={details?.email} hint={L("לכתובת הזו יישלח קוד אימות", "We will send a code to this address")} type="email" dir="ltr" autoComplete="email" placeholder="name@example.com" maxLength={120} />
+      <Phone bad={bad} value={details?.phone} hint={L("מספר ישראלי בלבד", "Israeli numbers only")} />
+      {/* trap for bots: invisible to people, left empty by them */}
+      <div aria-hidden="true" className="sr-only">
+        <label htmlFor="website">אתר</label><input id="website" name="website" tabIndex={-1} autoComplete="off" />
+      </div>
+      <button className="btn btn-block" disabled={busy}>{busy ? <Spinner /> : L("שליחת קוד למייל", "Email me a code")}</button>
+      <p className="auth-switch">{L("כבר רשומים?", "Already registered?")} <a href="#/">{L("להתחברות", "Sign in")}</a></p>
+      <PrivacyNote />
+    </form>
+  );
+}
+
+const RESEND_WAIT = 30;   // seconds before another code can be asked for
+
+function CodeStep({ details, codeId, onResend, onBack }) {
+  const { busy, error, bad, submit, form } = useSubmit(["code"], (fd) =>
+    callAuth({ action: "register_verify", ...details, code_id: codeId, code: fd.get("code") }));
+  const [wait, setWait] = useState(RESEND_WAIT);
+  const [resend, setResend] = useState({ state: "" });   // "" | sending | sent | failed
+  useEffect(() => { form.current?.elements.code.focus(); }, []);
+  useEffect(() => {
+    if (wait <= 0) return;
+    const t = setTimeout(() => setWait(wait - 1), 1000);
+    return () => clearTimeout(t);
+  }, [wait]);
+  const again = async () => {
+    setResend({ state: "sending" });
+    try {
+      await onResend();
+      form.current.elements.code.value = "";
+      form.current.elements.code.focus();
+      setWait(RESEND_WAIT); setResend({ state: "sent" });
+    } catch (e) { setResend({ state: "failed", error: e?.error ?? "ERROR" }); }
+  };
+  return (
+    <form className="auth-form" onSubmit={submit} ref={form} noValidate>
+      <h2>{L("אימות כתובת המייל", "Verify your email")}</h2>
+      <p className="lead">{L("שלחנו קוד בן 6 ספרות אל", "We sent a 6-digit code to")} <bdi className="auth-email">{details.email}</bdi></p>
+      {error && <div className="alert alert-bad" role="alert" tabIndex={-1}>{errText(error)}</div>}
+      <Field name="code" label={L("הקוד מהמייל", "Code from the email")} bad={bad} hint={L("בתוקף ל-10 דקות. לא הגיע? בדקו גם בספאם.", "Valid for 10 minutes. Not there? Check your spam folder.")}
+        dir="ltr" inputMode="numeric" autoComplete="one-time-code" maxLength={7} />
+      <button className="btn btn-block" disabled={busy}>{busy ? <Spinner /> : L("אישור והשלמת ההרשמה", "Confirm and finish")}</button>
+      <button type="button" className="btn btn-quiet btn-block" style={{ marginTop: 8 }} onClick={again} disabled={busy || wait > 0 || resend.state === "sending"}>
+        {wait > 0 ? L(`שליחת קוד חדש בעוד ${wait} שניות`, `Send a new code in ${wait} seconds`) : L("שליחת קוד חדש", "Send a new code")}</button>
+      <div role="status" className="auth-resend">
+        {resend.state === "sent" && L("נשלח קוד חדש. הקוד הקודם כבר לא נחוץ.", "A new code was sent. You can ignore the earlier one.")}
+        {resend.state === "failed" && <span className="field-error">{errText(resend.error)}</span>}
+      </div>
+      <button type="button" className="btn btn-quiet btn-block" onClick={onBack} disabled={busy}>{L("חזרה לתיקון הפרטים", "Go back and change the details")}</button>
+      <PrivacyNote />
+    </form>
   );
 }

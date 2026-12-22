@@ -94,6 +94,10 @@ const MESSAGES = {
   NEED_EMAIL: ["יש למלא כתובת אימייל.", "Enter your email address."],
   NEED_PHONE: ["יש למלא מספר טלפון.", "Enter your phone number."],
   BAD_EMAIL: ["כתובת האימייל אינה תקינה. לדוגמה: name@example.com", "This email address is not valid. Example: name@example.com"],
+  NEED_CODE: ["יש להקליד את 6 הספרות שבמייל.", "Enter the 6 digits from the email."],
+  WRONG_CODE: ["הקוד אינו נכון. בדקו את הספרות במייל האחרון ששלחנו.", "This code is not correct. Check the digits in the latest email we sent."],
+  CODE_EXPIRED: ["הקוד כבר לא בתוקף. בקשו קוד חדש.", "This code is no longer valid. Ask for a new one."],
+  CODE_NOT_SENT: ["לא הצלחנו לשלוח את המייל. בדקו את הכתובת ונסו שוב.", "We couldn't send the email. Check the address and try again."],
   INVALID_CREDENTIALS: ["הפרטים שהוזנו אינם תואמים. בדקו את השם ומספר הטלפון.", "These details don't match. Check your name and phone number."],
   TOO_MANY_ATTEMPTS: ["יותר מדי ניסיונות. נסו שוב בעוד כמה דקות.", "Too many attempts. Try again in a few minutes."],
   INVALID_INPUT: ["חלק מהפרטים חסרים או אינם תקינים.", "Some details are missing or not valid."],
@@ -129,6 +133,7 @@ export async function callAuth(payload) {
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw body;
+  if (!body.token_hash) return body;   // registration, first call: a code was emailed, nobody is signed in yet
   const { error } = await supabase.auth.verifyOtp({ token_hash: body.token_hash, type: "email" });
   if (error) throw error;
   await supabase.rpc("claim_session");   // this window becomes the only one allowed to act on the account

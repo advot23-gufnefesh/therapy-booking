@@ -58,6 +58,29 @@ ${treatment ? `<tr><td style="padding:6px 0;color:#5f7286">סוג טיפול</td
   await admin.from("bookings").update({ confirmation_sent_at: new Date().toISOString() }).eq("id", bookingId);
 }
 
+/** One-time code that proves the email address during registration. Holds no name: nobody is verified yet. */
+export async function sendSignupCode(to: string, code: string) {
+  const html = `<!doctype html><html dir="rtl" lang="he"><body style="margin:0;background:#f2f6fa;font-family:Arial,Helvetica,sans-serif;color:#14263a">
+<table width="100%" cellpadding="0" cellspacing="0" style="padding:32px 12px"><tr><td align="center">
+<table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #dbe4ed">
+<tr><td align="center" style="padding:24px 32px 18px;border-bottom:4px solid #0d5c9e"><img src="${LOGO}" alt="${esc(CLINIC)}" width="200" style="display:block;width:200px;max-width:100%;height:auto;border:0"></td></tr>
+<tr><td style="padding:32px;font-size:16px;line-height:1.7">
+<p style="margin:0 0 16px">זה הקוד להשלמת ההרשמה לאתר התורים:</p>
+<p dir="ltr" style="margin:0 0 16px;background:#f2f6fa;border-radius:12px;padding:18px;text-align:center;font-size:34px;font-weight:bold;letter-spacing:8px">${esc(code)}</p>
+<p style="margin:0">הקוד בתוקף ל-10 דקות. אין למסור אותו לאף אחד.</p>
+<p style="margin:20px 0 0;color:#5f7286;font-size:14px">לא ביקשת להירשם? אפשר להתעלם מההודעה, ולא ייפתח חשבון.</p>
+</td></tr></table></td></tr></table></body></html>`;
+  const transporter = nodemailer.createTransport({
+    host: "smtp.gmail.com", port: 465, secure: true,
+    auth: { user: Deno.env.get("GMAIL_USER")!, pass: Deno.env.get("GMAIL_APP_PASSWORD")! },
+  });
+  await transporter.sendMail({
+    from: `"${CLINIC.replace(/"/g, "")}" <${Deno.env.get("GMAIL_USER")}>`,
+    to, subject: `קוד ההרשמה שלך: ${code}`, html,
+    text: `קוד ההרשמה לאתר התורים של אדוות: ${code}. הקוד בתוקף ל-10 דקות. לא ביקשת להירשם? אפשר להתעלם מההודעה.`,
+  });
+}
+
 const ADMIN_SITE = SITE + "admin/";
 
 /** Emails the organization itself when a paid booking is cancelled, with a reminder to refund. */
