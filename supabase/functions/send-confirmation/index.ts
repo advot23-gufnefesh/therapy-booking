@@ -1,6 +1,7 @@
 // (Re)sends the confirmation email of a paid (confirmed) booking. Used by the admin "resend" button.
 // The first email is sent automatically by payment-verify once the payment is confirmed.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { safeErr } from "../_shared/log.ts";
 import { sendBookingEmail } from "../_shared/email.ts";
 
 const ALLOWED = (Deno.env.get("ALLOWED_ORIGINS") ?? "*").split(",").map((s) => s.trim());
@@ -50,7 +51,7 @@ Deno.serve(async (req) => {
     await sendBookingEmail(admin, booking_id);
     return reply(200, { sent: true });
   } catch (e) {
-    console.error("send-confirmation error", e);
+    console.error("send-confirmation error", safeErr(e));
     return reply(500, { error: "SEND_FAILED" });
   }
 });

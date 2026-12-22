@@ -2,6 +2,7 @@
 // Runs with the service role on the server only. Returns a one-time token
 // that the browser exchanges for a regular Supabase session.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { safeErr } from "../_shared/log.ts";
 
 const ALLOWED = (Deno.env.get("ALLOWED_ORIGINS") ?? "*").split(",").map((s) => s.trim());
 const WINDOW_MIN = 15;
@@ -53,6 +54,15 @@ function normalizePhone(p: unknown): string | null {
 const cleanName = (s: unknown) => String(s ?? "").trim().replace(/\s+/g, " ").slice(0, 50);
 const sameName = (a: string, b: string) => a.localeCompare(b, "he", { sensitivity: "base" }) === 0;
 
+// Phone numbers and IP addresses are never stored in the attempts log, only a keyed fingerprint of them.
+// The key stays on the server, so the log cannot be turned back into phone numbers.
+const hmacKey = crypto.subtle.importKey("raw", new TextEncoder().encode("attempts:" + Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!),
+  { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+async function fingerprint(kind: "ip" | "phone", value: string) {
+  const sig = await crypto.subtle.sign("HMAC", await hmacKey, new TextEncoder().encode(kind + ":" + value));
+  return kind + "#" + [...new Uint8Array(sig)].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 async function recentFails(kind: string, key: string, minutes: number) {
   const since = new Date(Date.now() - minutes * 60_000).toISOString();
   const { count } = await admin.from("auth_attempts").select("id", { count: "exact", head: true })
@@ -92,22 +102,24 @@ Deno.serve(async (req) => {
   const first = cleanName(body.first_name);
   const last = cleanName(body.last_name);
   const phone = normalizePhone(body.phone);
+  const ipKey = await fingerprint("ip", ip);
+  const phoneKey = await fingerprint("phone", phone ?? "");
 
   try {
     if (action === "login") {
       if (!first || !last) return reply(400, { error: "INVALID_INPUT" });
       if (!phone) return reply(400, { error: "INVALID_PHONE" });
-      if (await recentFails("login", "ip:" + ip, WINDOW_MIN) >= MAX_FAILS_PER_IP ||
-          await recentFails("login", "phone:" + phone, WINDOW_MIN) >= MAX_FAILS_PER_PHONE) {
+      if (await recentFails("login", ipKey, WINDOW_MIN) >= MAX_FAILS_PER_IP ||
+          await recentFails("login", phoneKey, WINDOW_MIN) >= MAX_FAILS_PER_PHONE) {
         return reply(429, { error: "TOO_MANY_ATTEMPTS", retry_minutes: WINDOW_MIN });
       }
       const { data: prof } = await admin.from("profiles")
         .select("id, first_name, last_name").eq("phone", phone).maybeSingle();
       if (!prof || !sameName(prof.first_name, first) || !sameName(prof.last_name, last)) {
-        await log("login", ["ip:" + ip, "phone:" + phone], false);
+        await log("login", [ipKey, phoneKey], false);
         return reply(401, { error: "INVALID_CREDENTIALS" });
       }
-      await log("login", ["phone:" + phone], true);
+      await log("login", [phoneKey], true);
       return reply(200, { token_hash: await issueToken(prof.id) });
     }
 
@@ -115,7 +127,7 @@ Deno.serve(async (req) => {
       const email = String(body.email ?? "").trim().toLowerCase().slice(0, 120);
       // bots: hidden "website" field filled in, or the form submitted inhumanly fast
       if (String(body.website ?? "") !== "" || !(Number(body.form_ms) >= MIN_FORM_MS)) {
-        await log("register", ["ip:" + ip, "bot"], false);
+        await log("register", [ipKey, "bot"], false);
         return reply(400, { error: "INVALID_INPUT" });
       }
       if (!first || !last || !/^[\p{L}' .-]{2,50}$/u.test(first) || !/^[\p{L}' .-]{2,50}$/u.test(last)) {
@@ -123,12 +135,12 @@ Deno.serve(async (req) => {
       }
       if (!phone) return reply(400, { error: "INVALID_PHONE" });
       if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email)) return reply(400, { error: "INVALID_EMAIL" });
-      if (await recentAll("register", "ip:" + ip, 60) >= MAX_REGISTER_PER_IP_HOUR ||
-          await recentAll("register", "ip:" + ip, 24 * 60) >= MAX_REGISTER_PER_IP_DAY ||
+      if (await recentAll("register", ipKey, 60) >= MAX_REGISTER_PER_IP_HOUR ||
+          await recentAll("register", ipKey, 24 * 60) >= MAX_REGISTER_PER_IP_DAY ||
           await recentAll("register", "all", 60) >= MAX_REGISTER_GLOBAL_HOUR) {
         return reply(429, { error: "TOO_MANY_ATTEMPTS", retry_minutes: 60 });
       }
-      await log("register", ["ip:" + ip, "all"], true);
+      await log("register", [ipKey, "all"], true);
       const domain = email.split("@")[1];
       if (DISPOSABLE.has(domain) || !(await domainReceivesMail(domain))) return reply(400, { error: "INVALID_EMAIL" });
 
@@ -154,7 +166,7 @@ Deno.serve(async (req) => {
 
     return reply(400, { error: "BAD_REQUEST" });
   } catch (e) {
-    console.error("client-auth error", e);
+    console.error("client-auth error", safeErr(e));
     return reply(500, { error: "SERVER_ERROR" });
   }
 });

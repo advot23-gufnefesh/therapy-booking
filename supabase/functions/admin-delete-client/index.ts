@@ -1,6 +1,7 @@
 // Permanently deletes a client account (and, by cascade, their profile, bookings and holds).
 // Only callers listed in public.admins may use it, and admin accounts can never be deleted this way.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { safeErr } from "../_shared/log.ts";
 
 const ALLOWED = (Deno.env.get("ALLOWED_ORIGINS") ?? "*").split(",").map((s) => s.trim());
 function cors(req: Request) {
@@ -45,7 +46,7 @@ Deno.serve(async (req) => {
     if (error) throw error;
     return reply(200, { deleted: true });
   } catch (e) {
-    console.error("admin-delete-client error", e);
+    console.error("admin-delete-client error", safeErr(e));
     return reply(500, { error: "SERVER_ERROR" });
   }
 });

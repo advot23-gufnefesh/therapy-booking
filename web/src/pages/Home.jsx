@@ -451,11 +451,11 @@ function BookingPanel({ myBookings, refreshKey, profile }) {
         </div>
       )}
 
-      {hasThisWeek && <div className="alert alert-ok">{L("כבר קבעת פגישה לשבוע הזה. אפשר לעבור לשבוע אחר.", "You already have an appointment this week. You can move to another week.")}</div>}
+      {hasThisWeek && <div className="alert alert-ok week-note" role="status">{L("כבר קבעת פגישה לשבוע הזה. אפשר לעבור לשבוע אחר.", "You already have an appointment this week. You can move to another week.")}</div>}
 
       {slots === null ? <div className="empty"><Spinner /></div>
         : days.length === 0 ? <div className="empty">{L("אין שעות פנויות בשבוע הזה עדיין.", "No open times this week yet.")}</div>
-        : <div className="days">
+        : <div className={`days${hasThisWeek ? " week-blocked" : ""}`}>
             {days.map(([key, list]) => (
               <div className="day" key={key}>
                 <div className="day-head"><h3>{fmtWeekday(key + "T12:00:00Z")}</h3><span className="muted small tnum">{fmtDateShort(key + "T12:00:00Z")}</span></div>

@@ -240,6 +240,9 @@ main:focus, .modal:focus, .alert:focus { outline: none; }
 }
 .slot:hover:not(:disabled) { border-color: var(--brand); background: var(--brand-soft); }
 .slot:disabled { cursor: not-allowed; color: var(--muted); text-decoration: line-through; background: transparent; }
+/* a week that already has an appointment: every hour is faded and cannot be pressed */
+.week-blocked .slot { opacity: .35; pointer-events: none; text-decoration: none; }
+.week-note { font-size: 16px; font-weight: 600; border: 1px solid var(--ok); }
 .slot.mine { border-color: var(--brand); background: var(--brand-soft); opacity: 1; text-decoration: none; }
 .slot .who { color: var(--ink-2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }

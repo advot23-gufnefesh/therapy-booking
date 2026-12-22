@@ -2,6 +2,7 @@
 // Called by the client site right after a cancellation, and by the admin site for admin cancellations.
 // The caller must be the client who cancelled, or an admin. Each cancellation is emailed once.
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { safeErr } from "../_shared/log.ts";
 import { sendCancelAlert } from "../_shared/email.ts";
 
 const ALLOWED = (Deno.env.get("ALLOWED_ORIGINS") ?? "*").split(",").map((s) => s.trim());
@@ -41,7 +42,7 @@ Deno.serve(async (req) => {
     await sendCancelAlert(admin, cancellation_id);
     return reply(200, { sent: true });
   } catch (e) {
-    console.error("cancel-alert error", e);
+    console.error("cancel-alert error", safeErr(e));
     return reply(500, { error: "SEND_FAILED" });
   }
 });

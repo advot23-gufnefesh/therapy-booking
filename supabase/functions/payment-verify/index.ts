@@ -10,6 +10,7 @@
 //   PEACH_API_KEY      API key from Peach → Developer Tools (required)
 //   PEACH_MIN_AMOUNT   optional: smallest sum (ILS) accepted as payment for a session
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { safeErr } from "../_shared/log.ts";
 import { sendBookingEmail } from "../_shared/email.ts";
 
 const ALLOWED = (Deno.env.get("ALLOWED_ORIGINS") ?? "*").split(",").map((s) => s.trim());
@@ -98,7 +99,7 @@ Deno.serve(async (req) => {
   const custom = (body.pch_customProperties ?? {}) as any;
   const ref = new URL(req.url).searchParams.get("ref") ?? (body.booking_id as string) ?? custom.booking_ref ?? "";
 
-  // keep a minimal record of Peach notifications (no ID numbers or addresses); capped, since the endpoint is public
+  // keep a minimal record of Peach notifications (no names, phones, ID numbers or addresses); capped, since the endpoint is public
   const log = async (outcome: string, bookingId: string | null) => {
     if (!isWebhook) return;
     const since = new Date(Date.now() - 10 * 60_000).toISOString();
@@ -108,8 +109,9 @@ Deno.serve(async (req) => {
     booking_id: bookingId && UUID.test(bookingId) ? bookingId : null, outcome,
     txn_id: body.pch_paymentId ? String(body.pch_paymentId) : null,
     amount: body.pch_donationTotalSum != null ? Number(body.pch_donationTotalSum) || null : null,
-    payer_email: body.pch_email ? String(body.pch_email).slice(0, 200) : null,
-    raw: { status: body.pch_status ?? null, customProperties: custom, paymentDate: body.pch_paymentDate ?? null },
+    // who paid is kept only when the payment could not be matched to a booking, so the admin can refund it
+    payer_email: !["confirmed", "already_confirmed"].includes(outcome) && body.pch_email ? String(body.pch_email).slice(0, 200) : null,
+    raw: { status: body.pch_status ?? null, paymentDate: body.pch_paymentDate ?? null },
     }).then(() => {}, () => {});
   };
 
@@ -157,10 +159,10 @@ Deno.serve(async (req) => {
     if (!upd?.length) return reply(200, { status: "confirmed" });   // confirmed concurrently by the other call
     await log("confirmed", ref);
 
-    try { await sendBookingEmail(admin, ref); } catch (e) { console.error("email failed", e); }
+    try { await sendBookingEmail(admin, ref); } catch (e) { console.error("email failed", safeErr(e)); }
     return reply(200, { status: "confirmed" });
   } catch (e) {
-    console.error("payment-verify error", e);
+    console.error("payment-verify error", safeErr(e));
     return reply(500, { error: "VERIFY_FAILED" });
   }
 });
