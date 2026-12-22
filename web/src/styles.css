@@ -118,6 +118,7 @@ main:focus, .modal:focus, .alert:focus { outline: none; }
 @keyframes welcome { from { opacity: 0; transform: scale(.94); } }
 .auth-form h1, .auth-form h2 { font-size: 28px; margin-bottom: 6px; }
 .auth-form .lead { color: var(--muted); margin-bottom: 22px; }
+.auth-form h2.solo { margin-bottom: 20px; }
 .auth-card .input { padding-block: 14px; }
 .auth-switch { margin-top: 20px; text-align: center; color: var(--ink-2); }
 .auth-switch a { display: inline-block; padding: 4px; font-weight: 600; }

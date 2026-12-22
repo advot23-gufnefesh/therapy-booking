@@ -188,8 +188,7 @@ function NameStep({ name, focus, onNext }) {
   useEffect(() => { if (focus) form.current?.elements.first.focus(); }, []);
   return (
     <form className="auth-form" onSubmit={submit} ref={form} noValidate>
-      <h2>{L("כניסה לאזור האישי", "Sign in")}</h2>
-      <p className="lead">{L("איך קוראים לך? כתבו את השם כמו בהרשמה.", "What's your name? Spell it the way you did when you registered.")}</p>
+      <h2 className="solo">{L("כניסה לאזור האישי", "Sign in")}</h2>
       <Names bad={bad} first={name.first} last={name.last} />
       <button className="btn btn-block">{L("המשך", "Continue")}</button>
       <p className="auth-switch">{L("עדיין לא רשומים?", "Not registered yet?")} <a href="#/register">{L("להרשמה", "Register")}</a></p>
