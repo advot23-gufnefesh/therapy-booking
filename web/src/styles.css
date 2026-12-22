@@ -23,8 +23,8 @@
   --field-line: #74879a;   /* input borders: at least 3:1 */
   --focus: #0d5c9e;
   --water: #dcedf8; --ring: #1b7fc0;
-  --font: "Assistant", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
-  --display: "Frank Ruhl Libre", Georgia, serif;
+  --font: "IBM Plex Sans Hebrew", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  --display: var(--font);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
