@@ -35,7 +35,8 @@ function greeting() {
   return L("לילה טוב, טוב שבאת", "Hello, and welcome");
 }
 
-function AuthLayout({ children }) {
+// welcome: the name to greet instead of the time of day; card: "in" | "leaving" | "gone"
+function AuthLayout({ children, welcome, card = "in" }) {
   const wrap = useRef(null);
   const [ripples, setRipples] = useState([]);
   const ripple = (x, y) => {
@@ -44,30 +45,37 @@ function AuthLayout({ children }) {
     setRipples((l) => [...l.slice(-5), { id, x, y }]);
     setTimeout(() => setRipples((l) => l.filter((i) => i.id !== id)), 1900);
   };
+  const fromCenter = () => {
+    const c = wrap.current.querySelector(".water-center");
+    ripple(c.offsetLeft, c.offsetTop);
+  };
+  useEffect(() => { if (welcome) fromCenter(); }, [welcome]);
   const touch = (e) => {
     if (e.target.closest(".auth-card, a, button")) return;
     const r = wrap.current.getBoundingClientRect(), z = r.width / wrap.current.offsetWidth || 1;
     ripple((e.clientX - r.left) / z, (e.clientY - r.top) / z);
   };
   const fieldFocus = (e) => {
-    if (!e.target.matches("input")) return;
-    const c = wrap.current.querySelector(".water-center");
-    ripple(c.offsetLeft, c.offsetTop);
+    if (e.target.matches("input")) fromCenter();
   };
   return (
-    <div className="auth-wrap" ref={wrap} onPointerDown={touch} onFocus={fieldFocus}>
+    <div className={`auth-wrap${card === "gone" ? " welcoming" : ""}`} ref={wrap} onPointerDown={touch} onFocus={fieldFocus}>
       <Water ripples={ripples} />
       <header className="auth-top">
         <div className="auth-logo"><img src={LOGO_SRC} alt={L("אדוות - ארגון משפחות הפצועים", "Advot")} /></div>
         <LangSwitch />
       </header>
       <main className="auth-main" id="main" tabIndex={-1}>
-        <div className="auth-hello">
-          <h1>{greeting()}</h1>
-          <p>{L("כאן קובעים את הפגישה השבועית שלך: בוחרים שעה שנוחה לך, משלמים, ומקבלים אישור למייל.",
-            "Book your weekly session here: choose a time that suits you, pay, and get a confirmation by email.")}</p>
+        <div className="auth-hello" aria-live="polite">
+          {welcome
+            ? <h1 key="welcome" className="auth-welcome">{L("ברוך הבא,", "Welcome,")} <bdi>{welcome}</bdi></h1>
+            : <>
+                <h1>{greeting()}</h1>
+                <p>{L("כאן קובעים את הפגישה השבועית שלך: בוחרים שעה שנוחה לך, משלמים, ומקבלים אישור למייל.",
+                  "Book your weekly session here: choose a time that suits you, pay, and get a confirmation by email.")}</p>
+              </>}
         </div>
-        <div className="auth-card">{children}</div>
+        {card !== "gone" && <div className={`auth-card${card === "leaving" ? " leaving" : ""}`}>{children}</div>}
       </main>
     </div>
   );
@@ -127,33 +135,76 @@ function Field({ name, label, bad, hint, ...input }) {
   );
 }
 
-const Names = ({ bad }) => (
+const Names = ({ bad, first, last }) => (
   <div className="row-2">
-    <Field name="first" label={L("שם פרטי", "First name")} bad={bad} autoComplete="given-name" maxLength={50} />
-    <Field name="last" label={L("שם משפחה", "Last name")} bad={bad} autoComplete="family-name" maxLength={50} />
+    <Field name="first" label={L("שם פרטי", "First name")} bad={bad} defaultValue={first} autoComplete="given-name" maxLength={50} />
+    <Field name="last" label={L("שם משפחה", "Last name")} bad={bad} defaultValue={last} autoComplete="family-name" maxLength={50} />
   </div>
 );
 const Phone = ({ bad, hint }) => (
   <Field name="phone" label={L("מספר טלפון", "Phone number")} bad={bad} hint={hint} type="tel" dir="ltr" inputMode="tel" autoComplete="tel" placeholder="050-0000000" maxLength={16} />
 );
 
+const PrivacyNote = () => (
+  <p className="auth-private">{L("הפרטים שלך פרטיים ואינם גלויים לאף מטופל אחר.", "Your details are private. No other client can see them.")}</p>
+);
+
+// Sign-in in three moments: name → the card leaves and the client is welcomed by name → phone number.
+// The name is not checked on its own: only name + phone together are sent, so nobody can probe who is registered.
 export function Login() {
   useTitle(L("התחברות", "Sign in"));
-  const { busy, error, bad, submit, form } = useSubmit(["first", "last", "phone"], (fd) =>
-    callAuth({ action: "login", first_name: fd.get("first"), last_name: fd.get("last"), phone: fd.get("phone") }));
+  const [name, setName] = useState({ first: "", last: "" });
+  const [step, setStep] = useState("name");   // name | leaving | welcome | phone
+  const [returned, setReturned] = useState(false);
+
+  useEffect(() => {
+    if (step !== "leaving" && step !== "welcome") return;
+    const still = motionOff();
+    const t = setTimeout(() => setStep(step === "leaving" ? "welcome" : "phone"), step === "leaving" ? (still ? 0 : 320) : (still ? 700 : 1700));
+    return () => clearTimeout(t);
+  }, [step]);
+
+  const greeted = step === "welcome" || step === "phone";
   return (
-    <AuthLayout>
-      <form className="auth-form" onSubmit={submit} ref={form} noValidate>
-        <h2>{L("כניסה לאזור האישי", "Sign in")}</h2>
-        <p className="lead">{L("התחברות עם השם ומספר הטלפון שאיתם נרשמת.", "Use the name and phone number you registered with, spelled the same way.")}</p>
-        {error && <div className="alert alert-bad" role="alert" tabIndex={-1}>{errText(error)}</div>}
-        <Names bad={bad} />
-        <Phone bad={bad} />
-        <button className="btn btn-block" disabled={busy}>{busy ? <Spinner /> : L("כניסה", "Sign in")}</button>
-        <p className="auth-switch">{L("עדיין לא רשומים?", "Not registered yet?")} <a href="#/register">{L("להרשמה", "Register")}</a></p>
-        <p className="auth-private">{L("הפרטים שלך פרטיים ואינם גלויים לאף מטופל אחר.", "Your details are private. No other client can see them.")}</p>
-      </form>
+    <AuthLayout welcome={greeted ? `${name.first} ${name.last}` : ""} card={step === "leaving" ? "leaving" : step === "welcome" ? "gone" : "in"}>
+      {step === "phone"
+        ? <PhoneStep name={name} onBack={() => { setReturned(true); setStep("name"); }} />
+        : <NameStep name={name} focus={returned} onNext={(n) => { setName(n); setStep("leaving"); }} />}
     </AuthLayout>
+  );
+}
+
+const clean = (v) => String(v ?? "").trim().replace(/\s+/g, " ");
+
+function NameStep({ name, focus, onNext }) {
+  const { bad, submit, form } = useSubmit(["first", "last"], (fd) => onNext({ first: clean(fd.get("first")), last: clean(fd.get("last")) }));
+  useEffect(() => { if (focus) form.current?.elements.first.focus(); }, []);
+  return (
+    <form className="auth-form" onSubmit={submit} ref={form} noValidate>
+      <h2>{L("כניסה לאזור האישי", "Sign in")}</h2>
+      <p className="lead">{L("איך קוראים לך? כתבו את השם כמו בהרשמה.", "What's your name? Spell it the way you did when you registered.")}</p>
+      <Names bad={bad} first={name.first} last={name.last} />
+      <button className="btn btn-block">{L("המשך", "Continue")}</button>
+      <p className="auth-switch">{L("עדיין לא רשומים?", "Not registered yet?")} <a href="#/register">{L("להרשמה", "Register")}</a></p>
+      <PrivacyNote />
+    </form>
+  );
+}
+
+function PhoneStep({ name, onBack }) {
+  const { busy, error, bad, submit, form } = useSubmit(["phone"], (fd) =>
+    callAuth({ action: "login", first_name: name.first, last_name: name.last, phone: fd.get("phone") }));
+  useEffect(() => { form.current?.elements.phone.focus(); }, []);
+  return (
+    <form className="auth-form" onSubmit={submit} ref={form} noValidate>
+      <h2>{L("אימות מספר הטלפון", "Verify your phone number")}</h2>
+      <p className="lead">{L("הקלידו את מספר הטלפון שאיתו נרשמת.", "Enter the phone number you registered with.")}</p>
+      {error && <div className="alert alert-bad" role="alert" tabIndex={-1}>{errText(error)}</div>}
+      <Phone bad={bad} />
+      <button className="btn btn-block" disabled={busy}>{busy ? <Spinner /> : L("כניסה", "Sign in")}</button>
+      <button type="button" className="btn btn-quiet btn-block" style={{ marginTop: 8 }} onClick={onBack} disabled={busy}>{L("חזרה לתיקון השם", "Go back and change the name")}</button>
+      <PrivacyNote />
+    </form>
   );
 }
 
@@ -178,7 +229,7 @@ export function Register() {
         </div>
         <button className="btn btn-block" disabled={busy}>{busy ? <Spinner /> : L("יצירת חשבון", "Create account")}</button>
         <p className="auth-switch">{L("כבר רשומים?", "Already registered?")} <a href="#/">{L("להתחברות", "Sign in")}</a></p>
-        <p className="auth-private">{L("הפרטים שלך פרטיים ואינם גלויים לאף מטופל אחר.", "Your details are private. No other client can see them.")}</p>
+        <PrivacyNote />
       </form>
     </AuthLayout>
   );

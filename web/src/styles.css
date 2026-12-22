@@ -110,6 +110,12 @@ main:focus, .modal:focus, .alert:focus { outline: none; }
 .auth-hello h1 { font-size: clamp(36px, 4.6vw, 58px); line-height: 1.12; max-width: 11ch; text-wrap: balance; }
 .auth-hello p { color: var(--ink-2); max-width: 38ch; margin-top: 18px; font-size: 19px; }
 .auth-card { background: var(--surface); border-radius: 24px; padding: 32px; box-shadow: 0 24px 60px -28px rgba(8, 40, 70, .5); }
+.auth-card { animation: card-in .45s cubic-bezier(.16, .7, .3, 1) both; }
+.auth-card.leaving { animation: card-out .32s ease-in both; pointer-events: none; }
+.auth-welcome { overflow-wrap: anywhere; animation: welcome .9s cubic-bezier(.16, .7, .3, 1) both; }
+@keyframes card-in { from { opacity: 0; transform: translateY(16px); } }
+@keyframes card-out { to { opacity: 0; transform: translateY(24px) scale(.96); } }
+@keyframes welcome { from { opacity: 0; transform: scale(.94); } }
 .auth-form h1, .auth-form h2 { font-size: 28px; margin-bottom: 6px; }
 .auth-form .lead { color: var(--muted); margin-bottom: 22px; }
 .auth-card .input { padding-block: 14px; }
@@ -137,6 +143,11 @@ main:focus, .modal:focus, .alert:focus { outline: none; }
   .auth-main { grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start; max-width: 520px; padding: 20px 16px 96px; }
   .auth-hello { padding-top: 8px; }
   .auth-hello h1 { font-size: 32px; max-width: none; }
+  /* while the card is away, the welcome takes the middle of the screen */
+  .auth-hello { transition: padding .5s cubic-bezier(.16, .7, .3, 1); }
+  .auth-hello h1 { transition: font-size .5s cubic-bezier(.16, .7, .3, 1); }
+  .welcoming .auth-hello { padding-top: 20vh; text-align: center; }
+  .welcoming .auth-hello h1 { font-size: 44px; }
   .auth-hello p { font-size: 17px; margin-top: 8px; }
   .auth-card { padding: 24px 20px; border-radius: 20px; }
   .water-center { inset-inline-start: 60%; top: 62px; scale: .55; }
