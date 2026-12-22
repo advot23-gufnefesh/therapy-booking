@@ -147,7 +147,7 @@ const Phone = ({ bad, hint }) => (
 );
 
 const PrivacyNote = () => (
-  <p className="auth-private">{L("הפרטים שלך פרטיים ואינם גלויים לאף מטופל אחר.", "Your details are private. No other client can see them.")}</p>
+  <p className="auth-private">{L("הפרטים שלך חסויים ואינם גלויים מלבד למנהל המערכת.", "Your details are confidential and visible only to the system administrator.")}</p>
 );
 
 // Sign-in in three moments: name → the card leaves and the client is welcomed by name → phone number.
