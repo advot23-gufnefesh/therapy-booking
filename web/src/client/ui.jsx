@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { L, motionOff, setPrefs, usePrefs } from "../prefs.js";
 import { LOGO_SRC, LangSwitch, Modal, Db } from "../ctx.jsx";
 import { fmtTime, ORG_PHONE, ORG_WA } from "../lib.js";
@@ -46,12 +46,24 @@ export function Header({ signedIn, onHome }) {
 // the two screens, in a floating bar between the accessibility and WhatsApp buttons
 const navIcon = (d) => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
 export function Nav({ at }) {
+  const bar = useRef(null), mark = useRef(null);
+  // the light mark is one element that slides to the current screen
+  useLayoutEffect(() => {
+    const place = () => {
+      const a = bar.current?.querySelector("[aria-current]");
+      if (a) { mark.current.style.left = `${a.offsetLeft}px`; mark.current.style.width = `${a.offsetWidth}px`; }
+    };
+    place();
+    const seen = new ResizeObserver(place); seen.observe(bar.current);
+    return () => seen.disconnect();
+  });
   const items = [
     ["home", "#/", L("התורים שלי", "My bookings"), navIcon(<path d="M4 10.500 12 4l8 6.500V18a2 2 0 0 1-2 2h-3.500v-5h-5v5H6a2 2 0 0 1-2-2Z" />)],
     ["book", "#/book", L("קביעת טיפול", "Book"), navIcon(<><rect x="3.500" y="5" width="17" height="15.500" rx="3.500" /><path d="M3.500 10h17M8 3v4M16 3v4M12 12.700v5M9.500 15.200h5" /></>)],
   ];
   return (
-    <nav className="nav" aria-label={L("ניווט ראשי", "Main")}>
+    <nav className="nav" ref={bar} aria-label={L("ניווט ראשי", "Main")}>
+      <span className="nav-mark" ref={mark} aria-hidden="true" />
       {items.map(([id, href, label, icon]) => (
         <a key={id} href={href} aria-current={id === at ? "page" : undefined} onClick={() => window.scrollTo(0, 0)}>{icon}<span>{label}</span></a>
       ))}
@@ -106,15 +118,32 @@ export const WaLink = ({ children }) => <a href={ORG_WA} target="_blank" rel="no
 
 // A sheet that rises from the bottom on a phone and sits in the middle on a wide screen.
 // Anything inside can close it, with its way out, through useClose().
-const CloseCtx = createContext(() => {});
-export const useClose = () => useContext(CloseCtx);
+const CloseCtx = createContext(null);
+export const useClose = () => useContext(CloseCtx);   // null = not inside a sheet
+// the handle at the top of a drawer (phones only): pulling it down closes the drawer
+function Grip({ onPull }) {
+  const from = useRef(null);
+  const box = (e) => e.currentTarget.closest(".modal");
+  const end = (e) => {
+    if (from.current === null) return;
+    const far = e.clientY - from.current > 80; from.current = null;
+    box(e).style.transform = "";
+    if (far && e.type === "pointerup") onPull();
+  };
+  return <div className="grip" aria-hidden="true" onPointerDown={(e) => { from.current = e.clientY; e.currentTarget.setPointerCapture(e.pointerId); }}
+    onPointerMove={(e) => { if (from.current !== null) box(e).style.transform = `translateY(${Math.max(0, e.clientY - from.current)}px)`; }}
+    onPointerUp={end} onPointerCancel={end} />;
+}
+
+// One layer only: a sheet never opens another sheet. What needs more room opens inside it (see Actions).
+// On a phone it is a drawer from the bottom, on a computer a dialog in the middle.
 export function Sheet({ onClose, locked, wave, children }) {
   const [out, setOut] = useState(false);
   const last = useRef(onClose); last.current = onClose;
   const close = () => { if (locked || out) return; setOut(true); setTimeout(() => last.current?.(), motionOff() ? 0 : 180); };
   return (
     <CloseCtx.Provider value={close}>
-      <Modal onClose={close} className={`${wave ? "wave" : ""}${out ? " out" : ""}`}>{children}</Modal>
+      <Modal onClose={close} className={`${wave ? "wave" : ""}${out ? " out" : ""}`}>{!wave && <Grip onPull={close} />}{children}</Modal>
     </CloseCtx.Provider>
   );
 }

@@ -6,7 +6,7 @@ import { endedSession, leave, greeting, rpc } from "./api.js";
 import { Header, HeadRings, LoadError, Nav } from "./ui.jsx";
 import Booking from "./Booking.jsx";
 import { Next, NoNext, Later, Past, CancelSheet, AbsenceSheet, DetailsSheet } from "./Treatments.jsx";
-import { Pending, PaymentCheck } from "./Payment.jsx";
+import { Pending, PaymentCheck, ReportSheet } from "./Payment.jsx";
 
 // asks the server every 20 seconds whether this sign-in is still the active one, and tells it whether the person did anything
 function useSessionWatch() {
@@ -40,7 +40,7 @@ export default function Home({ route }) {
   const [data, setData] = useState(null);         // { profile, bookings }
   const [failed, setFailed] = useState(false);
   const [version, setVersion] = useState(0);      // changes when the free times should be read again
-  const [sheet, setSheet] = useState(null);       // { is: "cancel" | "absence" | "details", b }
+  const [sheet, setSheet] = useState(null);       // { is: "cancel" | "absence" | "details" | "report", b }
   const [moving, setMoving] = useState(null);     // the treatment that is getting a new time
   const [paid, setPaid] = useState(() => (window.location.hash.match(/^#\/paid\/([0-9a-f-]{36})$/i) || [])[1] ?? null);
   const loaded = useRef(false);
@@ -97,7 +97,7 @@ export default function Home({ route }) {
       <Booking key="move" moving={moving} bookedWeeks={bookedWeeks} version={version} profile={profile} onChanged={load}
         onStop={() => setMoving(null)} onMoved={() => { setMoving(null); refresh(); }} />
     </div>);
-  else if (pending) body = <div className="home one"><Pending b={pending} profile={profile} onCancel={act.onCancel} onPaid={() => setPaid(pending.booking_id)} onGone={refresh} /></div>;
+  else if (pending) body = <div className="home one"><Pending b={pending} profile={profile} onCancel={act.onCancel} onPaid={() => { setSheet(null); setPaid(pending.booking_id); }} onReport={(b) => setSheet({ is: "report", b })} onGone={refresh} /></div>;
   else if (booking) body = (
     <div className="home moving">
       <div className="book-head"><HeadRings />
@@ -128,7 +128,9 @@ export default function Home({ route }) {
       {sheet?.is === "details" && <DetailsSheet b={sheet.b} now={now} profile={profile} act={act} onClose={closeSheet} />}
       {sheet?.is === "cancel" && <CancelSheet b={sheet.b} onClose={closeSheet} onDone={refresh} />}
       {sheet?.is === "absence" && <AbsenceSheet b={sheet.b} onClose={closeSheet} onDone={load} />}
-      {paid && data && <PaymentCheck id={paid} profile={profile} onClose={closePaid} />}
+      {paid && data && <PaymentCheck id={paid} profile={profile} onClose={closePaid}
+        onReport={pending?.booking_id === paid && !pending.payment_reported_at ? () => { closePaid(); setSheet({ is: "report", b: pending }); } : undefined} />}
+      {sheet?.is === "report" && <ReportSheet b={sheet.b} onClose={closeSheet} onDone={load} />}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 // Booking confirmation email, sent from the organization's Gmail account.
 // Secrets (Supabase → Edge Functions → Secrets, never in git): GMAIL_USER, GMAIL_APP_PASSWORD
 import nodemailer from "npm:nodemailer@6.9.16";
+import { Buffer } from "node:buffer";
 // deno-lint-ignore no-explicit-any
 type Admin = any;
 
@@ -59,12 +60,14 @@ ${treatment ? `<tr><td style="padding:6px 0;color:#5f7286">סוג טיפול</td
   await admin.from("bookings").update({ confirmation_sent_at: new Date().toISOString() }).eq("id", bookingId);
 }
 
-async function send(to: string, subject: string, html: string, text: string) {
+type Attachment = { filename: string; content: Uint8Array; contentType: string };
+async function send(to: string, subject: string, html: string, text: string, files: Attachment[] = []) {
   const transporter = nodemailer.createTransport({
     host: "smtp.gmail.com", port: 465, secure: true,
     auth: { user: Deno.env.get("GMAIL_USER")!, pass: Deno.env.get("GMAIL_APP_PASSWORD")! },
   });
-  await transporter.sendMail({ from: `"${CLINIC.replace(/"/g, "")}" <${Deno.env.get("GMAIL_USER")}>`, to, subject, html, text });
+  await transporter.sendMail({ from: `"${CLINIC.replace(/"/g, "")}" <${Deno.env.get("GMAIL_USER")}>`, to, subject, html, text,
+    attachments: files.map((f) => ({ ...f, content: Buffer.from(f.content) })) });
 }
 const page = (inner: string) => `<!doctype html><html dir="rtl" lang="he"><body style="margin:0;background:#f2f6fa;font-family:Arial,Helvetica,sans-serif;color:#14263a">
 <table width="100%" cellpadding="0" cellspacing="0" style="padding:32px 12px"><tr><td align="center">
@@ -109,6 +112,24 @@ ${row("שם", name)}${row("טלפון", phone)}${row("מייל", p.email)}${row(
 <p style="margin:20px 0 0">הטיפול לא בוטל והשעה לא התפנתה. באתר נכתב שהצוות יחזור לגבי ההמשך, ולא נאמר דבר על החזר.</p>
 <p style="margin:16px 0 0"><a href="${ADMIN_SITE}" style="color:#0d5c9e;font-weight:bold">לאתר הניהול</a></p>`),
     `עדכון על אי הגעה: ${name}, ${phone}, ${when}, אצל ${b.slots.therapists.name}. הטיפול לא בוטל והשעה לא התפנתה. ${ADMIN_SITE}`);
+}
+
+/** A client says a payment was made but the site did not recognise it. The picture they chose is attached. */
+export async function sendPaymentReport(admin: Admin, bookingId: string, file: Attachment) {
+  const { data: b, error } = await admin.from("bookings")
+    .select("id, payment_expires_at, slots(starts_at, therapists(name)), profiles(first_name, last_name, phone, email), treatment_types(name)").eq("id", bookingId).maybeSingle();
+  if (error || !b) throw new Error("NOT_FOUND");
+  const p = b.profiles, name = `${p.first_name} ${p.last_name}`, phone = p.phone.startsWith("972") ? "0" + p.phone.slice(3) : p.phone;
+  const at = (d: string) => `${fmt(d, { weekday: "long", day: "numeric", month: "long" })} ${fmt(d, { hour: "2-digit", minute: "2-digit" })}`;
+  const when = at(b.slots.starts_at), until = at(b.payment_expires_at);
+  const row = (k: string, v: string) => `<tr><td style="padding:6px 0;color:#5f7286">${k}</td><td style="padding:6px 0;font-weight:bold">${esc(v)}</td></tr>`;
+  await send(Deno.env.get("GMAIL_USER")!, `דיווח על תשלום שלא נקלט: ${name} (${when})`, page(`
+<p style="margin:0 0 16px;font-size:20px;font-weight:bold">התקבל דיווח על תשלום שלא נקלט באתר</p>
+<table cellpadding="0" cellspacing="0" style="width:100%;background:#f2f6fa;border-radius:12px;padding:16px 20px">
+${row("שם", name)}${row("טלפון", phone)}${row("מייל", p.email)}${row("מועד הטיפול", when)}${row("אצל", b.slots.therapists.name)}${b.treatment_types?.name ? row("סוג טיפול", b.treatment_types.name) : ""}${row("השעה שמורה עד", until)}</table>
+<p style="margin:20px 0 0">אישור התשלום שנשלח מצורף למייל. כדאי לוודא ב-Peach שהתשלום התקבל, ואז לסמן את התור כשולם באתר הניהול. בלי סימון, השעה תתפנה במועד שמופיע למעלה.</p>
+<p style="margin:16px 0 0"><a href="${ADMIN_SITE}" style="color:#0d5c9e;font-weight:bold">לאתר הניהול</a></p>`),
+    `דיווח על תשלום שלא נקלט: ${name}, ${phone}, ${when}, אצל ${b.slots.therapists.name}. אישור התשלום מצורף. כדאי לוודא ב-Peach ולסמן כשולם באתר הניהול. השעה שמורה עד ${until}. ${ADMIN_SITE}`, [file]);
 }
 
 const ADMIN_SITE = SITE + "admin/";

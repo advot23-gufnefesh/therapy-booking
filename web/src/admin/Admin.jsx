@@ -194,7 +194,9 @@ function PayCell({ row, onChange }) {
   };
   return (
     <div className="pay-status">
-      <span className="badge b-warn" title={`שמור עד ${fmtTime(row.payment_expires_at)}`}>ממתין לתשלום עד {fmtTime(row.payment_expires_at)}</span>
+      {row.payment_reported_at
+        ? <span className="badge b-warn" title="אישור התשלום נשלח למייל של הארגון. כדאי לוודא ב-Peach לפני הסימון.">דווח ששולם · שמור עד {fmtDateShort(row.payment_expires_at)} {fmtTime(row.payment_expires_at)}</span>
+        : <span className="badge b-warn" title={`שמור עד ${fmtTime(row.payment_expires_at)}`}>ממתין לתשלום עד {fmtTime(row.payment_expires_at)}</span>}
       <button className="btn btn-quiet btn-sm" onClick={markPaid} disabled={busy}>סימון כשולם</button>
     </div>
   );

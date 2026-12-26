@@ -1,40 +1,52 @@
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import { daysUntil, fmtTime, sendCancelAlert, supabase, waLink } from "../lib.js";
 import { L } from "../prefs.js";
 import { useApp, Spinner } from "../ctx.jsx";
 import { CHANGE_MS } from "./config.js";
 import { dayFull, dayShort, downloadIcs, endedSession, errText, googleUrl, rpc, shareText } from "./api.js";
-import { CloseButton, DropRings, Sheet, What, When } from "./ui.jsx";
+import { CloseButton, Sheet, useClose, What, When } from "./ui.jsx";
 
 const inDays = (d) => (d <= 0 ? L("היום", "Today") : d === 1 ? L("מחר", "Tomorrow") : d === 2 ? L("בעוד יומיים", "In 2 days") : L(`בעוד ${d} ימים`, `In ${d} days`));
 
+// phones: the page itself is narrow, so the calendar choice comes as a drawer
+const isPhone = () => window.matchMedia("(max-width: 639px), (max-height: 500px)").matches;
+
 // everything that can be done with one booked treatment; without act, only what keeps its details
 export function Actions({ b, now, profile, act }) {
-  const [calendar, setCalendar] = useState(false);
+  const inSheet = Boolean(useClose());
+  const [calendar, setCalendar] = useState("");   // "" | here (opens in place) | drawer
+  const id = useId();
   const left = act ? new Date(b.starts_at) - now : 0;
   const canChange = left > CHANGE_MS;
   return <>
     <div className="acts">
       {canChange && <button type="button" className="btn btn-line" onClick={() => act.onMove(b)}>{L("שינוי מועד", "Change time")}</button>}
-      <button type="button" className="btn btn-line" onClick={() => setCalendar(true)}>{L("הוספה ליומן", "Add to calendar")}</button>
+      <button type="button" className="btn btn-line" aria-expanded={calendar === "here"} aria-controls={id}
+        onClick={() => setCalendar(calendar ? "" : !inSheet && isPhone() ? "drawer" : "here")}>{L("הוספה ליומן", "Add to calendar")}</button>
+      <div className={`unfold${calendar === "here" ? " open" : ""}`} id={id} role="group" aria-label={L("הוספה ליומן", "Add to calendar")}>
+        <div>{calendar === "here" && <CalendarChoice b={b} />}</div>
+      </div>
       <a className="btn btn-line" href={waLink(profile?.phone || "", shareText(b))} target="_blank" rel="noopener noreferrer">{L("שליחה לוואטסאפ", "Send to WhatsApp")}</a>
       {canChange && <button type="button" className="btn btn-line" onClick={() => act.onCancel(b)}>{L("ביטול הטיפול", "Cancel treatment")}</button>}
       {left > 0 && !canChange && !b.absence_notified_at && <button type="button" className="btn btn-line wide" onClick={() => act.onAbsence(b)}>{L("עדכון שלא אגיע", "Tell us I can't come")}</button>}
     </div>
     {b.absence_notified_at && <p className="alert alert-info">{absenceThanks()}</p>}
-    {calendar && <CalendarSheet b={b} onClose={() => setCalendar(false)} />}
+    {calendar === "drawer" && <CalendarDrawer b={b} onClose={() => setCalendar("")} />}
   </>;
 }
 const absenceThanks = () => L("תודה שעדכנת. הצוות קיבל את ההודעה ויחזור אליך לגבי ההמשך.", "Thank you for telling us. The team received your message and will get back to you about what comes next.");
 
-function CalendarSheet({ b, onClose }) {
+const CalendarChoice = ({ b, onPick }) => (
+  <div className="choice">
+    <a className="chip" href={googleUrl(b)} target="_blank" rel="noopener noreferrer" onClick={onPick}>{L("יומן Google", "Google Calendar")}</a>
+    <button type="button" className="chip" onClick={() => { downloadIcs(b); onPick?.(); }}>{L("אייפון או Outlook", "iPhone or Outlook")}</button>
+  </div>
+);
+function CalendarDrawer({ b, onClose }) {
   return (
     <Sheet onClose={onClose}>
       <h2>{L("הוספה ליומן", "Add to calendar")}</h2>
-      <div className="stack">
-        <a className="btn btn-line" href={googleUrl(b)} target="_blank" rel="noopener noreferrer" onClick={onClose}>{L("יומן Google", "Google Calendar")}</a>
-        <button type="button" className="btn btn-line" onClick={() => { downloadIcs(b); onClose(); }}>{L("יומן האייפון או Outlook", "iPhone calendar or Outlook")}</button>
-      </div>
+      <CalendarChoice b={b} onPick={onClose} />
       <CloseButton>{L("סגירה", "Close")}</CloseButton>
     </Sheet>
   );
@@ -42,27 +54,20 @@ function CalendarSheet({ b, onClose }) {
 
 export function Next({ b, now, profile, act }) {
   return (
-    <section className="next" aria-labelledby="next-title">
-      <div className="drop-box">
-        <DropRings k={b.booking_id + b.starts_at} />
-        <div className="drop tn"><span>{inDays(daysUntil(b.starts_at))}</span><b>{fmtTime(b.starts_at)}</b><span>{dayShort(b.starts_at)}</span></div>
-      </div>
-      <h3 id="next-title">{L("הטיפול הבא שלך", "Your next treatment")}</h3>
+    <section className="next visit" aria-labelledby="next-title">
+      <p className="next-label"><span>{L("הטיפול הבא שלך", "Your next treatment")}</span><span className="soon">{inDays(daysUntil(b.starts_at))}</span></p>
+      <h3 id="next-title">{dayFull(b.starts_at)}</h3>
+      <p className="next-time tn">{fmtTime(b.starts_at)}</p>
       <p className="sub"><What b={b} /></p>
       <Actions b={b} now={now} profile={profile} act={act} />
     </section>
   );
 }
 
-// nothing is booked: the same place on the page, with an empty drop
+// nothing is booked: the same place on the page
 export function NoNext({ first }) {
   return (
     <section className="next" aria-labelledby="next-title">
-      <div className="drop-box">
-        <DropRings k="none" />
-        <div className="drop drop-empty"><svg viewBox="0 0 24 24" width="64" height="64" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <rect x="3.5" y="5" width="17" height="15.500" rx="3.500" /><path d="M3.500 10h17M8 3v4M16 3v4M12 12.700v5M9.500 15.200h5" /></svg></div>
-      </div>
       <h3 id="next-title">{first ? L("עוד לא נקבע לך טיפול", "You have no treatment booked yet") : L("אין לך טיפול קרוב", "You have no upcoming treatment")}</h3>
       <p className="sub">{L("אפשר לקבוע טיפול אחד בכל שבוע.", "You can book one treatment each week.")}</p>
     </section>

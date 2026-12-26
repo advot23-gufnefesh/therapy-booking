@@ -38,6 +38,8 @@ const MESSAGES = {
   CANNOT_CANCEL: ["אפשר לבטל עד 24 שעות לפני הטיפול.", "You can cancel up to 24 hours before the treatment."],
   CANNOT_MOVE: ["אפשר לשנות מועד עד 24 שעות לפני הטיפול.", "You can change the time up to 24 hours before the treatment."],
   MOVE_LIMIT: ["המועד של הטיפול הזה כבר השתנה הרבה פעמים. לשינוי נוסף אפשר לפנות אלינו בוואטסאפ.", "This treatment has been moved many times. To move it again, message us on WhatsApp."],
+  CANNOT_REPORT: ["השעה כבר לא שמורה, ולכן אי אפשר לדווח מכאן. אפשר לכתוב לנו בוואטסאפ ולצרף את אישור התשלום.", "This time is no longer held, so it cannot be reported here. Message us on WhatsApp with your payment confirmation."],
+  BAD_FILE: ["הקובץ לא נפתח או גדול מדי. אפשר לבחור תמונה או קובץ PDF עד 5MB.", "The file could not be opened or is too large. Choose a picture or a PDF up to 5MB."],
   CANNOT_NOTIFY: ["אפשר לעדכן ב-24 השעות שלפני הטיפול.", "You can tell us in the 24 hours before the treatment."],
   INVALID_TREATMENT: ["סוג הטיפול הזה לא ניתן אצל המטפל או המטפלת שנבחרו.", "This therapist does not offer this treatment."],
 };
