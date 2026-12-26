@@ -107,6 +107,19 @@ export const dayNumber = (d) => f({ day: "numeric" }, d);
 export const dayMonth = (d) => (isEn() ? f({ day: "numeric", month: "short" }, d) : f({ day: "numeric", month: "numeric" }, d));   // 28.12 | 28 Dec
 export const dayFull = (d) => f({ weekday: "long", day: "numeric", month: "long" }, d);         // יום שני, 28 בדצמבר
 export const dayShort = (d) => `${f({ weekday: "long" }, d)}, ${dayMonth(d)}`;                    // יום שני, 28.12
+
+// The Hebrew date, by the civil day (after sunset the next Hebrew day has already begun): כ״א בטבת | 21 Tevet
+const LETTERS = [[400, "ת"], [300, "ש"], [200, "ר"], [100, "ק"], [90, "צ"], [80, "פ"], [70, "ע"], [60, "ס"], [50, "נ"], [40, "מ"], [30, "ל"], [20, "כ"], [10, "י"],
+  [9, "ט"], [8, "ח"], [7, "ז"], [6, "ו"], [5, "ה"], [4, "ד"], [3, "ג"], [2, "ב"], [1, "א"]];
+function letters(n) {
+  let s = "";
+  for (const [v, c] of LETTERS) while (n >= v) { if (n === 15 || n === 16) { s += n === 15 ? "טו" : "טז"; n = 0; break; } s += c; n -= v; }
+  return s.length > 1 ? `${s.slice(0, -1)}״${s.slice(-1)}` : `${s}׳`;
+}
+const hebParts = (d) => Object.fromEntries(new Intl.DateTimeFormat(`${isEn() ? "en" : "he-IL"}-u-ca-hebrew-nu-latn`, { timeZone: TZ, day: "numeric", month: "long", year: "numeric" })
+  .formatToParts(new Date(d)).map((x) => [x.type, x.value]));
+export const hebDay = (d) => { const p = hebParts(d); return isEn() ? p.day : letters(+p.day); };
+export const hebDate = (d, year) => { const p = hebParts(d); return isEn() ? `${p.day} ${p.month}${year ? ` ${p.year}` : ""}` : `${letters(+p.day)} ב${p.month}${year ? ` ${letters(+p.year % 1000)}` : ""}`; };
 export const greeting = () => {
   const h = Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: TZ }).format(new Date()));
   if (h >= 5 && h < 12) return L("בוקר טוב", "Good morning");

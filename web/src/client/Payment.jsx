@@ -3,7 +3,7 @@ import { fmtTime, paymentLink, supabase, verifyPayment } from "../lib.js";
 import { L } from "../prefs.js";
 import { Spinner } from "../ctx.jsx";
 import { HOLD_MS } from "./config.js";
-import { dayFull, dayShort, endedSession, errText, rpc } from "./api.js";
+import { dayFull, dayShort, endedSession, errText, hebDate, rpc } from "./api.js";
 import { CloseButton, Dial, HeldFor, DropRings, Sheet, useCountdown, WaLink, What, When } from "./ui.jsx";
 import { Actions } from "./Treatments.jsx";
 
@@ -50,7 +50,7 @@ export function Pending({ b, profile, onCancel, onPaid, onReport, onGone }) {
     <section className="pending" aria-labelledby="pending-title">
       <div className="dial-box"><DropRings k={b.booking_id} /><Dial b={b} part={left / HOLD_MS} /></div>
       <h1 id="pending-title">{left > 0 ? L("הטיפול מחכה לתשלום", "Your treatment is waiting for payment") : L("הזמן לתשלום הסתיים", "The time to pay has ended")}</h1>
-      <p>{dayFull(b.starts_at)}<br /><What b={b} /></p>
+      <p>{dayFull(b.starts_at)}<br /><span className="heb">{hebDate(b.starts_at, true)}</span><br /><What b={b} /></p>
       {left > 0 ? <>
         <HeldFor left={left} />
         <a className="btn btn-main btn-block" href={paymentLink(b.booking_id, profile)}>{L("מעבר לתשלום", "Continue to payment")}</a>
@@ -156,7 +156,7 @@ export function PaymentCheck({ id, profile, onClose, onReport }) {
     <Sheet onClose={onClose} wave={Boolean(b)}>
       {b && <Dial b={b} part={1} />}
       <h2>{L("הטיפול נקבע", "Your treatment is booked")}</h2>
-      {b && <p>{dayFull(b.starts_at)}<br /><What b={b} /></p>}
+      {b && <p>{dayFull(b.starts_at)}<br /><span className="heb">{hebDate(b.starts_at, true)}</span><br /><What b={b} /></p>}
       <p className="sub">{L("התשלום התקבל, ואישור נשלח אליך למייל.", "We received your payment and emailed you a confirmation.")}</p>
       {b && <Actions b={b} profile={profile} />}
       <CloseButton className="btn btn-main btn-block">{L("סיום", "Done")}</CloseButton>

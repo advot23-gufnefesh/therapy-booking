@@ -3,7 +3,7 @@ import { addDays, fmtTime, israelToDate, localKey, paymentLink, sendConfirmation
 import { L } from "../prefs.js";
 import { useApp, Spinner } from "../ctx.jsx";
 import { HOLD_MS, PRICE_ILS, WEEKS } from "./config.js";
-import { at, dayFull, dayLetter, dayMonth, dayNumber, dayShort, endedSession, errText, freeSlots, loadChoice, nm, rpc, saveChoice } from "./api.js";
+import { at, dayFull, dayLetter, dayMonth, dayNumber, dayShort, endedSession, errText, freeSlots, hebDate, hebDay, loadChoice, nm, rpc, saveChoice } from "./api.js";
 import { CloseButton, Dial, HeadRings, HeldFor, LoadError, Name, Sheet, useCountdown, WaLink, What, When } from "./ui.jsx";
 
 const offers = (s, typeId) => !typeId || s.treatments.some((t) => t.id === typeId);
@@ -105,10 +105,10 @@ export default function Booking({ moving, bookedWeeks, version, profile, onChang
               {days.map((k) => {
                 const n = byDay(k).length;
                 return <button key={k} type="button" className="day tn" disabled={!n} aria-pressed={n ? k === shown : undefined} onClick={() => setDay(k)}>
-                  <span>{dayLetter(at(k))}</span><b>{dayNumber(at(k))}</b><span className="sr-only">, {dayFull(at(k))}{n ? "" : L(", אין שעות פנויות", ", no free times")}</span></button>;
+                  <span>{dayLetter(at(k))}</span><b>{dayNumber(at(k))}<small aria-hidden="true">{hebDay(at(k))}</small></b><span className="sr-only">, {dayFull(at(k))}, {hebDate(at(k))}{n ? "" : L(", אין שעות פנויות", ", no free times")}</span></button>;
               })}
             </div>
-            <h3 aria-live="polite">{dayFull(at(shown))}</h3>
+            <h3 aria-live="polite">{dayFull(at(shown))} <span className="heb">· {hebDate(at(shown), true)}</span></h3>
             <div className="slots">
               {byDay(shown).map((s) => (
                 <button key={s.slot_id} type="button" className="slot tn" onClick={() => reserve(s)} aria-disabled={Boolean(picking)} aria-busy={picking === s.slot_id}>
@@ -196,6 +196,7 @@ function Confirm({ slot, until, moving, type, profile, onClose, onExpire, onFail
     <Sheet onClose={onClose} locked={busy} wave>
       <Dial b={slot} part={left / HOLD_MS} />
       <h2><span className="sr-only">{moving ? L("שינוי מועד", "Change time") : L("אישור הטיפול", "Confirm the treatment")}: </span>{dayFull(slot.starts_at)}</h2>
+      <p className="heb">{hebDate(slot.starts_at, true)}</p>
       <p><What b={slot} type={fixed?.name} /></p>
       {mustChoose && (
         <fieldset className="types"><legend>{L("סוג טיפול", "Treatment type")}</legend>

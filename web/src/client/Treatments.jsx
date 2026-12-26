@@ -3,7 +3,7 @@ import { daysUntil, fmtTime, sendCancelAlert, supabase, waLink } from "../lib.js
 import { L } from "../prefs.js";
 import { useApp, Spinner } from "../ctx.jsx";
 import { CHANGE_MS } from "./config.js";
-import { dayFull, dayShort, downloadIcs, endedSession, errText, googleUrl, rpc, shareText } from "./api.js";
+import { dayFull, dayShort, downloadIcs, endedSession, errText, googleUrl, hebDate, rpc, shareText } from "./api.js";
 import { calendarIcon, CloseButton, Sheet, useClose, waIcon, What, When } from "./ui.jsx";
 
 const inDays = (d) => (d <= 0 ? L("היום", "Today") : d === 1 ? L("מחר", "Tomorrow") : d === 2 ? L("בעוד יומיים", "In 2 days") : L(`בעוד ${d} ימים`, `In ${d} days`));
@@ -11,8 +11,8 @@ const inDays = (d) => (d <= 0 ? L("היום", "Today") : d === 1 ? L("מחר", "
 // phones: the page itself is narrow, so the calendar choice comes as a drawer
 const isPhone = () => window.matchMedia("(max-width: 639px), (max-height: 500px)").matches;
 
-// What can be done with one booked treatment, by weight: one main action, two small ones as icons, and canceling
-// as plain text. Without a main action (or without act, right after booking) the two get their names back.
+// What can be done with one booked treatment, by weight: one main action, canceling beside it (narrower, only
+// an outline), and two small ones as icons. Without a main action (or without act, right after booking) the two get their names back.
 export function Actions({ b, now, profile, act }) {
   const inSheet = Boolean(useClose());
   const [calendar, setCalendar] = useState("");   // "" | here (opens in place) | drawer
@@ -27,6 +27,7 @@ export function Actions({ b, now, profile, act }) {
   return <>
     <div className="acts">
       {main && <button type="button" className="btn btn-tone" onClick={() => main[1](b)}>{main[0]}</button>}
+      {canChange && <button type="button" className="btn btn-cancel" onClick={() => act.onCancel(b)}><span>{L("ביטול", "Cancel")}<span className="more"> {L("הטיפול", "treatment")}</span></span></button>}
       <button type="button" className={look} {...name(add)} aria-expanded={calendar === "here"} aria-controls={id}
         onClick={() => setCalendar(calendar ? "" : !inSheet && isPhone() ? "drawer" : "here")}>{calendarIcon}{!main && add}</button>
       <a className={look} aria-label={share} title={share} href={waLink(profile?.phone || "", shareText(b))} target="_blank" rel="noopener noreferrer">{waIcon}{!main && L("וואטסאפ", "WhatsApp")}</a>
@@ -34,7 +35,6 @@ export function Actions({ b, now, profile, act }) {
     <div className={`unfold${calendar === "here" ? " open" : ""}`} id={id} role="group" aria-label={add}>
       <div>{calendar === "here" && <CalendarChoice b={b} />}</div>
     </div>
-    {canChange && <button type="button" className="link link-bad" onClick={() => act.onCancel(b)}>{L("ביטול הטיפול", "Cancel treatment")}</button>}
     {b.absence_notified_at && <p className="alert alert-info">{absenceThanks()}</p>}
     {calendar === "drawer" && <CalendarDrawer b={b} onClose={() => setCalendar("")} />}
   </>;
@@ -62,6 +62,7 @@ export function Next({ b, now, profile, act }) {
     <section className="next visit" aria-labelledby="next-title">
       <p className="next-label"><span>{L("הטיפול הבא שלך", "Your next treatment")}</span><span className="soon">{inDays(daysUntil(b.starts_at))}</span></p>
       <h3 id="next-title">{dayFull(b.starts_at)}</h3>
+      <p className="heb">{hebDate(b.starts_at, true)}</p>
       <p className="next-time tn">{fmtTime(b.starts_at)}</p>
       <p className="sub"><What b={b} /></p>
       <Actions b={b} now={now} profile={profile} act={act} />
@@ -86,7 +87,7 @@ export function Later({ list, onOpen }) {
       <h3>{L("בהמשך", "Later")}</h3>
       <ul>{list.map((b) => (
         <li key={b.booking_id}><button type="button" className="later-row" onClick={() => onOpen(b)}>
-          <span className="tn"><strong>{dayShort(b.starts_at)}</strong>, {fmtTime(b.starts_at)}</span><span className="sub"><What b={b} /></span>
+          <span className="tn"><strong>{dayShort(b.starts_at)}</strong>, {fmtTime(b.starts_at)} <span className="sub">· {hebDate(b.starts_at)}</span></span><span className="sub"><What b={b} /></span>
         </button></li>
       ))}</ul>
     </section>
@@ -97,6 +98,7 @@ export function DetailsSheet({ b, now, profile, act, onClose }) {
   return (
     <Sheet onClose={onClose}>
       <h2><When b={b} /></h2>
+      <p className="heb">{hebDate(b.starts_at, true)}</p>
       <p className="sub"><What b={b} /></p>
       <Actions b={b} now={now} profile={profile} act={act} />
       <CloseButton>{L("סגירה", "Close")}</CloseButton>
@@ -113,7 +115,7 @@ export function Past({ list }) {
     <section className="part past">
       <h3>{L("קודמים", "Past")}{list.length > 0 && <span className="tn sub"> ({list.length})</span>}</h3>
         <ul>{(all ? list : list.slice(0, FEW)).map((b) => (
-          <li key={b.booking_id}><span><span className="tn">{dayFull(b.starts_at)}, {new Date(b.starts_at).getFullYear()}</span><span className="sub"><What b={b} /></span></span>
+          <li key={b.booking_id}><span><span className="tn">{dayFull(b.starts_at)}, {new Date(b.starts_at).getFullYear()}</span><span className="heb">{hebDate(b.starts_at, true)}</span><span className="sub"><What b={b} /></span></span>
             {came[b.attendance] && <span className={`came ${b.attendance}`}>{came[b.attendance]}</span>}</li>
         ))}</ul>
         {list.length > FEW && <button type="button" className="link" aria-expanded={all} onClick={() => setAll(!all)}>{all ? L("הצגת פחות", "Show fewer") : L("הצגת כל הטיפולים", "Show all")}</button>}
@@ -136,7 +138,7 @@ export function CancelSheet({ b, onClose, onDone }) {
   return (
     <Sheet onClose={onClose} locked={busy}>
       <h2>{L("ביטול הטיפול", "Cancel treatment")}</h2>
-      <p><When b={b} /><br /><What b={b} /></p>
+      <p><When b={b} /><br /><span className="heb">{hebDate(b.starts_at, true)}</span><br /><What b={b} /></p>
       <p className="sub">{paid ? L("השעה תתפנה. החזר התשלום מטופל בנפרד.", "The time will be released. Your refund is handled separately.") : L("השעה תתפנה, ואפשר יהיה לבחור שעה אחרת.", "The time will be released, and you can choose another one.")}</p>
       <button type="button" className="btn btn-bad btn-block" onClick={cancel} disabled={busy}>{busy ? <Spinner /> : L("כן, לבטל את הטיפול", "Yes, cancel it")}</button>
       <CloseButton disabled={busy}>{L("לא, להשאיר אותו", "No, keep it")}</CloseButton>
