@@ -125,20 +125,6 @@ export function errText(e) {
   return L("משהו השתבש. נסו שוב.", "Something went wrong. Try again.");
 }
 
-export async function callAuth(payload) {
-  const res = await fetch(`${url}/functions/v1/client-auth`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", apikey: key, Authorization: `Bearer ${key}` },
-    body: JSON.stringify(payload),
-  });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw body;
-  if (!body.token_hash) return body;   // registration, first call: a code was emailed, nobody is signed in yet
-  const { error } = await supabase.auth.verifyOtp({ token_hash: body.token_hash, type: "email" });
-  if (error) throw error;
-  await supabase.rpc("claim_session");   // this window becomes the only one allowed to act on the account
-}
-
 export async function sendCancelAlert(cancellationId) {
   if (!cancellationId) return;
   try { await supabase.functions.invoke("cancel-alert", { body: { cancellation_id: cancellationId } }); } catch {}
@@ -176,52 +162,4 @@ export async function verifyPayment(bookingId) {
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw body;
   return body;
-}
-
-// ---------- share a booking: WhatsApp-to-self and calendar ----------
-const org = () => L("אדוות - ארגון משפחות הפצועים", "Advot");
-const siteUrl = () => window.location.origin + window.location.pathname;
-
-// b: { starts_at, ends_at, therapist_name, therapist_gender, treatment_name }
-export function bookingText(b) {
-  return [
-    L("התור שלי באדוות ✅", "My appointment at Advot ✅"),
-    "",
-    `📅 ${fmtFull(b.starts_at)}`,
-    `🕐 ${fmtTime(b.starts_at)}–${fmtTime(b.ends_at)}`,
-    `👤 ${therapistWord(b.therapist_gender)}: ${b.therapist_name}`,
-    b.treatment_name ? `🔹 ${L("סוג טיפול", "Treatment")}: ${b.treatment_name}` : null,
-    "",
-    `${L("ניתן לבטל עד 24 שעות לפני הטיפול", "You can cancel up to 24 hours before the session")}: ${siteUrl()}`,
-  ].filter((l) => l !== null).join("\n");
-}
-
-const calStamp = (d) => new Date(d).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-const calTitle = (b) => `${L("טיפול באדוות", "Session at Advot")}${b.treatment_name ? ` – ${b.treatment_name}` : ""}`;
-const calDetails = (b) => `${therapistWord(b.therapist_gender)}: ${b.therapist_name}\n${L("ניתן לבטל עד 24 שעות לפני הטיפול", "You can cancel up to 24 hours before the session")}: ${siteUrl()}\n${org()}`;
-
-export function googleCalendarUrl(b) {
-  const q = new URLSearchParams({
-    action: "TEMPLATE", text: calTitle(b), dates: `${calStamp(b.starts_at)}/${calStamp(b.ends_at)}`,
-    details: calDetails(b), ctz: TZ,
-  });
-  return `https://calendar.google.com/calendar/render?${q}`;
-}
-
-export function downloadIcs(b) {
-  const esc = (t) => t.replace(/[\\;,]/g, (c) => "\\" + c).replace(/\n/g, "\\n");
-  const ics = [
-    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Advot//Booking//HE", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
-    "BEGIN:VEVENT",
-    `UID:${calStamp(b.starts_at)}-${Math.random().toString(36).slice(2)}@advot`,
-    `DTSTAMP:${calStamp(new Date())}`, `DTSTART:${calStamp(b.starts_at)}`, `DTEND:${calStamp(b.ends_at)}`,
-    `SUMMARY:${esc(calTitle(b))}`, `DESCRIPTION:${esc(calDetails(b))}`,
-    "BEGIN:VALARM", "TRIGGER:-PT2H", "ACTION:DISPLAY", `DESCRIPTION:${esc(calTitle(b))}`, "END:VALARM",
-    "END:VEVENT", "END:VCALENDAR",
-  ].join("\r\n");
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
-  a.download = "advot-appointment.ics";
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }

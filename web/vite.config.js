@@ -20,9 +20,20 @@ const csp = () => {
   };
 };
 
+// index.html is the admin site's page; the client site gets its own entry, typeface and phone settings
+const clientPage = () => ({
+  name: "client-page",
+  transformIndexHtml: { order: "pre", handler: (html) => html
+    .replace("/src/main.jsx", "/src/client/main.jsx")
+    .replace("אדוות - זימון תורים", "אדוות - קביעת טיפולים")
+    .replace("initial-scale=1.0", "initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content")
+    .replace('content="#0d5c9e"', 'content="#e4f2fa"')
+    .replace("family=IBM+Plex+Sans+Hebrew:wght@400;500;600;700", "family=Assistant:wght@400;600;700") },
+});
+
 export default defineConfig({
   base: "./",
-  plugins: [react(), csp()],
+  plugins: [react(), csp(), ...(app === "client" ? [clientPage()] : [])],
   define: { "import.meta.env.VITE_APP": JSON.stringify(app) },
   build: {
     sourcemap: false,

@@ -57,7 +57,7 @@ const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:
 
 // Accessible dialog: named by its heading, takes focus, keeps Tab inside, closes with Escape,
 // and gives focus back to where it was.
-export function Modal({ children, onClose }) {
+export function Modal({ children, onClose, className = "" }) {
   const ref = useRef(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -95,7 +95,7 @@ export function Modal({ children, onClose }) {
 
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
-      <div className="modal" role="dialog" aria-modal="true" tabIndex={-1} ref={ref}>{children}</div>
+      <div className={`modal ${className}`.trim()} role="dialog" aria-modal="true" tabIndex={-1} ref={ref}>{children}</div>
     </div>
   );
 }

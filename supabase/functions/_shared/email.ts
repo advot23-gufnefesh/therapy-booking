@@ -23,7 +23,7 @@ export async function sendBookingEmail(admin: Admin, bookingId: string) {
   const slot = b.slots, prof = b.profiles, treatment = b.treatment_types?.name as string | undefined;
   const moved = Boolean(b.rescheduled_at);   // the time was changed: same email, different opening
   const g = slot.therapists.gender;
-  const tLabel = g === "male" ? "מטפל" : g === "female" ? "מטפלת" : "מטפל/ת";
+  const tLabel = g === "male" ? "מטפל" : g === "female" ? "מטפלת" : "אצל";
   const date = fmt(slot.starts_at, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const time = `${fmt(slot.starts_at, { hour: "2-digit", minute: "2-digit" })}–${fmt(slot.ends_at, { hour: "2-digit", minute: "2-digit" })}`;
 
@@ -123,7 +123,7 @@ export async function sendCancelAlert(admin: Admin, cancellationId: string) {
     ? `${c.payment_amount ? `₪${c.payment_amount}` : "שולם"}${c.payment_method === "manual" ? " (סומן ידנית)" : " דרך Peach"}${c.payment_txn_id ? ` · עסקה ${c.payment_txn_id}` : ""}`
     : "לא נרשם תשלום";
   const phone = String(c.phone ?? "").startsWith("972") ? "0" + c.phone.slice(3) : c.phone ?? "";
-  const by = c.cancelled_by === "admin" ? "בוטל על ידי מנהל" : "בוטל על ידי המטופל/ת";
+  const by = c.cancelled_by === "admin" ? "בוטל על ידי מנהל" : "בוטל דרך האתר";
   const row = (k: string, v: string) => `<tr><td style="padding:6px 0;color:#5f7286">${k}</td><td style="padding:6px 0;font-weight:bold">${esc(v)}</td></tr>`;
   const html = `<!doctype html><html dir="rtl" lang="he"><body style="margin:0;background:#f2f6fa;font-family:Arial,Helvetica,sans-serif;color:#14263a">
 <table width="100%" cellpadding="0" cellspacing="0" style="padding:32px 12px"><tr><td align="center">
@@ -132,8 +132,8 @@ export async function sendCancelAlert(admin: Admin, cancellationId: string) {
 <p style="margin:0 0 6px;font-size:20px;font-weight:bold;color:#b23b3b">⚠ טיפול בוטל – יש להחזיר תשלום</p>
 <p style="margin:0 0 18px;color:#5f7286">${by}</p>
 <table cellpadding="0" cellspacing="0" style="width:100%;background:#fbeaea;border-radius:12px;padding:16px 20px;border-right:4px solid #b23b3b">
-${row("מטופל/ת", `${c.first_name ?? ""} ${c.last_name ?? ""}`)}${row("טלפון", phone)}${row("מייל", c.email ?? "")}
-${row("מועד הטיפול", when)}${row("מטפל/ת", c.therapist_name ?? "")}${c.treatment_name ? row("סוג טיפול", c.treatment_name) : ""}
+${row("שם", `${c.first_name ?? ""} ${c.last_name ?? ""}`)}${row("טלפון", phone)}${row("מייל", c.email ?? "")}
+${row("מועד הטיפול", when)}${row("אצל", c.therapist_name ?? "")}${c.treatment_name ? row("סוג טיפול", c.treatment_name) : ""}
 ${row("תשלום", paid)}</table>
 <p style="margin:20px 0 0"><strong>תזכורת:</strong> יש לבצע החזר ב-Peach ולסמן "הוחזר" באתר הניהול.</p>
 <p style="margin:16px 0 0"><a href="${ADMIN_SITE}" style="color:#0d5c9e;font-weight:bold">לאתר הניהול ←</a></p>

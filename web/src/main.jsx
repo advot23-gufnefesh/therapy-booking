@@ -4,45 +4,19 @@ import { AppCtx, SkipLink, Spinner as Busy } from "./ctx.jsx";
 import "./styles.css";
 import { L, usePrefs } from "./prefs.js";
 import A11yMenu from "./A11yMenu.jsx";
-import { supabase, configured, APP } from "./lib.js";
+import { supabase, configured } from "./lib.js";
 
-// Two separate sites are built from this code (see vite.config.js):
-//   client → /therapy-booking/        admin → /therapy-booking/admin/
+// The admin site (/therapy-booking/admin/). The client site has its own entry: src/client/main.jsx.
 // Each keeps its own sign-in, so they never interfere with each other.
-// each site only ships its own screens
-const isAdmin = APP === "admin";
-const Login = isAdmin ? null : lazy(() => import("./pages/Auth.jsx").then((m) => ({ default: m.Login })));
-const Register = isAdmin ? null : lazy(() => import("./pages/Auth.jsx").then((m) => ({ default: m.Register })));
-const Home = isAdmin ? null : lazy(() => import("./pages/Home.jsx"));
-const AdminLogin = isAdmin ? lazy(() => import("./admin/AdminLogin.jsx")) : null;
-const Admin = isAdmin ? lazy(() => import("./admin/Admin.jsx")) : null;
+const AdminLogin = lazy(() => import("./admin/AdminLogin.jsx"));
+const Admin = lazy(() => import("./admin/Admin.jsx"));
 
-// old links of the form ".../#/admin" now go to the admin site
-if (APP === "client" && window.location.hash.startsWith("#/admin")) {
-  window.location.replace(window.location.pathname.replace(/\/?$/, "/") + "admin/");
-}
-// after paying, Peach may load our return page inside its frame: show it as the whole page instead
-if (APP === "client" && window.top !== window.self && window.location.hash.startsWith("#/paid/")) {
-  try { window.top.location.href = window.location.href; } catch {}
-}
-if (APP === "admin") document.title = "אדוות - ניהול תורים";
-
-function useHashRoute() {
-  const get = () => window.location.hash.replace(/^#/, "") || "/";
-  const [route, setRoute] = useState(get);
-  useEffect(() => {
-    const on = () => setRoute(get());
-    window.addEventListener("hashchange", on);
-    return () => window.removeEventListener("hashchange", on);
-  }, []);
-  return route;
-}
+document.title = "אדוות - ניהול תורים";
 
 const Spinner = () => <div className="center-load"><Busy /></div>;
 
 function App() {
   usePrefs();   // re-render everything when the language or an accessibility choice changes
-  const route = useHashRoute();
   const [session, setSession] = useState(undefined);
   const [toast, setToast] = useState(null);
 
@@ -59,7 +33,7 @@ function App() {
     return () => sub.subscription.unsubscribe();
   }, []);
 
-  // ok = this signed-in user belongs on this site (an admin on the admin site, a client on the client site)
+  // ok = this signed-in user is an admin
   const [check, setCheck] = useState({ uid: null, ok: null });
   const uid = session?.user?.id ?? null;
   const ok = session === null ? false : check.uid === uid ? check.ok : null;
@@ -68,9 +42,7 @@ function App() {
     if (!uid) return;
     let alive = true;
     (async () => {
-      let res;
-      if (APP === "admin") res = (await supabase.rpc("is_admin")).data === true;
-      else res = Boolean((await supabase.from("profiles").select("id").eq("id", uid).maybeSingle()).data);
+      const res = (await supabase.rpc("is_admin")).data === true;
       if (alive) setCheck({ uid, ok: res });
     })();
     return () => { alive = false; };
@@ -81,10 +53,7 @@ function App() {
   }
   if (session === undefined || (session && ok === null)) return <Spinner />;
 
-  let page;
-  if (APP === "admin") page = ok ? <Admin /> : <AdminLogin wrongRole={Boolean(session)} />;
-  else if (ok) page = <Home />;
-  else page = route === "/register" ? <Register /> : <Login />;
+  const page = ok ? <Admin /> : <AdminLogin wrongRole={Boolean(session)} />;
 
   return (
     <AppCtx.Provider value={{ session, notify }}>
