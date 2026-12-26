@@ -3,7 +3,7 @@ import { supabase, weekStartKey } from "../lib.js";
 import { L } from "../prefs.js";
 import { useApp, Spinner, useTitle } from "../ctx.jsx";
 import { endedSession, leave, greeting, rpc } from "./api.js";
-import { Header, HeadRings, LoadError } from "./ui.jsx";
+import { Header, HeadRings, LoadError, Nav } from "./ui.jsx";
 import Booking from "./Booking.jsx";
 import { Next, NoNext, Later, Past, CancelSheet, AbsenceSheet, DetailsSheet } from "./Treatments.jsx";
 import { Pending, PaymentCheck } from "./Payment.jsx";
@@ -28,13 +28,11 @@ function useSessionWatch() {
   }, []);
 }
 
-const BackArrow = () => <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>;
-
 // Two screens: the home page (what is booked and what was), and #/book, where a time is chosen.
 export default function Home({ route }) {
   const booking = route === "/book";
   const { session, notify } = useApp();
-  useTitle(booking ? L("קביעת טיפול", "Book a treatment") : L("הטיפולים שלי", "My treatments"));
+  useTitle(booking ? L("קביעת טיפול", "Book a treatment") : L("התורים שלי", "My bookings"));
   useSessionWatch();
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 30_000); return () => clearInterval(t); }, []);
@@ -103,7 +101,6 @@ export default function Home({ route }) {
   else if (booking) body = (
     <div className="home moving">
       <div className="book-head"><HeadRings />
-        <a className="btn btn-quiet back" href="#/"><BackArrow />{L("חזרה לדף הבית", "Back to home")}</a>
         <h1>{L("קביעת טיפול", "Book a treatment")}</h1>
         <p>{L("מתי נוח לך להגיע?", "When would you like to come?")}</p>
       </div>
@@ -112,20 +109,20 @@ export default function Home({ route }) {
   else body = (
     <div className="home dash">
       <h1 className="dash-hello">{greeting()}, <bdi>{profile.first_name}</bdi></h1>
-      <div className="dash-main">
+      <section className="mine" aria-labelledby="mine-title">
+        <h2 id="mine-title">{L("התורים שלי", "My bookings")}</h2>
         {next ? <Next b={next} now={now} profile={profile} act={act} /> : <NoNext first={!past.length} />}
         <a className="btn btn-main btn-block dash-book" href="#/book">{next ? L("קביעת טיפול נוסף", "Book another treatment") : L("קביעת טיפול", "Book a treatment")}</a>
-      </div>
-      <div className="dash-side">
         <Later list={coming.slice(1)} onOpen={act.onOpen} />
         <Past list={past} />
-      </div>
+      </section>
     </div>);
 
   return (
     <div className="shell">
       <Header signedIn onHome={(e) => { e.preventDefault(); setMoving(null); setSheet(null); if (booking) window.location.hash = "#/"; window.scrollTo(0, 0); refresh(); }} />
       <main id="main" tabIndex={-1}>{body}</main>
+      {data && !failed && !moving && !pending && <Nav at={booking ? "book" : "home"} />}
       <footer className="foot"><a href="#/privacy">{L("מדיניות הפרטיות", "Privacy policy")}</a></footer>
 
       {sheet?.is === "details" && <DetailsSheet b={sheet.b} now={now} profile={profile} act={act} onClose={closeSheet} />}

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { addDays, fmtTime, israelToDate, localKey, paymentLink, sendConfirmation, supabase, weekStartKey } from "../lib.js";
 import { L } from "../prefs.js";
 import { useApp, Spinner } from "../ctx.jsx";
@@ -32,15 +32,17 @@ export default function Booking({ moving, bookedWeeks, version, profile, onChang
   // a treatment that is being moved keeps its type; the saved type is for new ones
   const type = moving ? (moving.treatment_type_id ? { id: moving.treatment_type_id, name: moving.treatment_name } : null) : choice.type;
   const therapist = choice.therapist;
-  const choose = (change) => { const c = { ...choice, ...change }; setChoice(c); if (!moving) saveChoice(c); setWeek(null); setDay(null); };
+  const choose = (change) => { const c = { ...choice, ...change }; setChoice(c); if (!moving) saveChoice(c); };   // the week and the day stay, to compare what is open
 
   const view = useMemo(() => {
     if (!slots) return null;
     const open = slots.filter((s) => !moving || offers(s, moving.treatment_type_id));
     const fit = open.filter((s) => offers(s, type?.id) && (!therapist || s.therapist_id === therapist.id));
-    // each list holds only what goes with the other choice (and always what is chosen now)
-    const types = unique([...(type ? [type] : []), ...open.filter((s) => !therapist || s.therapist_id === therapist.id).flatMap((s) => s.treatments)].map((t) => [t.id, t]));
-    const therapists = unique([...(therapist ? [therapist] : []), ...open.filter((s) => offers(s, type?.id)).map((s) => ({ id: s.therapist_id, name: s.therapist_name }))].map((t) => [t.id, t]));
+    // every option is always shown; off = does not go with the other choice
+    const types = unique([...(type ? [type] : []), ...open.flatMap((s) => s.treatments)].map((t) => [t.id, t]))
+      .map((t) => ({ ...t, off: Boolean(therapist) && !open.some((s) => s.therapist_id === therapist.id && offers(s, t.id)) }));
+    const therapists = unique([...(therapist ? [therapist] : []), ...open.map((s) => ({ id: s.therapist_id, name: s.therapist_name }))].map((t) => [t.id, t]))
+      .map((t) => ({ ...t, off: !open.some((s) => s.therapist_id === t.id && offers(s, type?.id)) }));
     return { open: open.filter((s) => !bookedWeeks.includes(weekStartKey(s.starts_at))), fit: fit.filter((s) => !bookedWeeks.includes(weekStartKey(s.starts_at))), types, therapists };
   }, [slots, type?.id, therapist?.id, moving, bookedWeeks]);
 
@@ -81,17 +83,17 @@ export default function Booking({ moving, bookedWeeks, version, profile, onChang
 
       {failed && !slots ? <LoadError onRetry={() => { setFailed(false); load(); }}>{L("השעות הפנויות לא נטענו.", "The free times could not be loaded.")}</LoadError>
         : !view ? <div className="center small"><Spinner /></div> : <>
-        <div className={`picks${moving ? " single" : ""}`}>
-          {!moving && <Select label={L("סוג טיפול", "Treatment type")} all={L("כל הטיפולים", "All treatments")} value={type} list={view.types} onChange={(t) => choose({ type: t })} />}
-          <Select label={L("מטפל או מטפלת", "Therapist")} all={L("כל המטפלים", "All therapists")} value={therapist} list={view.therapists} onChange={(t) => choose({ therapist: t })} />
+        <div className="picks">
+          {!moving && <Chips label={L("סוג טיפול", "Treatment type")} value={type} list={view.types}
+            onChange={(t) => choose(t?.off ? { type: pure(t), therapist: null } : { type: pure(t) })} />}
+          <Chips label={L("מטפל או מטפלת", "Therapist")} value={therapist} list={view.therapists}
+            onChange={(t) => choose(t?.off && !moving ? { therapist: pure(t), type: null } : { therapist: pure(t) })} />
         </div>
 
         <div className="week">
+          <WeekArrow label={L("לשבוע הקודם", "Previous week")} disabled={w <= thisWeek} onClick={() => goWeek(addDays(w, -7))} />
           <h2 className="tn" aria-live="polite">{range}</h2>
-          <div>
-            {w > thisWeek && <button type="button" className="link" onClick={() => goWeek(addDays(w, -7))}>{L("לשבוע הקודם", "Previous week")}</button>}
-            {w < lastWeek && <button type="button" className="link" onClick={() => goWeek(addDays(w, 7))}>{L("לשבוע הבא", "Next week")}</button>}
-          </div>
+          <WeekArrow next label={L("לשבוע הבא", "Next week")} disabled={w >= lastWeek} onClick={() => goWeek(addDays(w, 7))} />
         </div>
 
         {booked ? <Note action={L("לשבוע הפנוי הבא", "Next free week")} onAction={nextFree(w, bookedWeeks, lastWeek) && (() => goWeek(nextFree(w, bookedWeeks, lastWeek)))}>
@@ -123,16 +125,28 @@ export default function Booking({ moving, bookedWeeks, version, profile, onChang
   );
 }
 
+// drawn for left to right; turned around in Hebrew
+const WeekArrow = ({ next, label, ...p }) => (
+  <button type="button" className="week-arrow" aria-label={label} title={label} {...p}>
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={next ? "M9 5l7 7-7 7" : "M15 5l-7 7 7 7"} /></svg>
+  </button>
+);
 const nextFree = (w, taken, last) => { for (let k = addDays(w, 7); k <= last; k = addDays(k, 7)) if (!taken.includes(k)) return k; return null; };
 
-function Select({ label, all, value, list, onChange }) {
+const pure = (t) => t && { id: t.id, name: t.name };
+
+// choosing a dimmed chip works too: it clears the other row
+function Chips({ label, value, list, onChange }) {
+  const id = useId();
   return (
-    <label className="select"><span className="sr-only">{label}</span>
-      <select value={value?.id ?? ""} onChange={(e) => onChange(list.find((x) => x.id === e.target.value) ?? null)}>
-        <option value="">{all}</option>
-        {list.map((x) => <option key={x.id} value={x.id}>{nm(x.name)}</option>)}
-      </select>
-    </label>
+    <div className="chips-row" role="group" aria-labelledby={id}>
+      <span className="chips-label" id={id}>{label}</span>
+      <div className="chips">
+        <button type="button" className="chip" aria-pressed={!value} onClick={() => onChange(null)}>{L("הכול", "All")}</button>
+        {list.map((x) => <button key={x.id} type="button" className={`chip${x.off && x.id !== value?.id ? " off" : ""}`} aria-pressed={x.id === value?.id}
+          onClick={() => onChange(x.id === value?.id ? null : x)}><Name>{x.name}</Name></button>)}
+      </div>
+    </div>
   );
 }
 
