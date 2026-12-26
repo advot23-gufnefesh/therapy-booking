@@ -4,32 +4,37 @@ import { L } from "../prefs.js";
 import { useApp, Spinner } from "../ctx.jsx";
 import { CHANGE_MS } from "./config.js";
 import { dayFull, dayShort, downloadIcs, endedSession, errText, googleUrl, rpc, shareText } from "./api.js";
-import { CloseButton, Sheet, useClose, What, When } from "./ui.jsx";
+import { calendarIcon, CloseButton, Sheet, useClose, waIcon, What, When } from "./ui.jsx";
 
 const inDays = (d) => (d <= 0 ? L("היום", "Today") : d === 1 ? L("מחר", "Tomorrow") : d === 2 ? L("בעוד יומיים", "In 2 days") : L(`בעוד ${d} ימים`, `In ${d} days`));
 
 // phones: the page itself is narrow, so the calendar choice comes as a drawer
 const isPhone = () => window.matchMedia("(max-width: 639px), (max-height: 500px)").matches;
 
-// everything that can be done with one booked treatment; without act, only what keeps its details
+// What can be done with one booked treatment, by weight: one main action, two small ones as icons, and canceling
+// as plain text. Without a main action (or without act, right after booking) the two get their names back.
 export function Actions({ b, now, profile, act }) {
   const inSheet = Boolean(useClose());
   const [calendar, setCalendar] = useState("");   // "" | here (opens in place) | drawer
   const id = useId();
   const left = act ? new Date(b.starts_at) - now : 0;
   const canChange = left > CHANGE_MS;
+  const main = canChange ? [L("שינוי מועד", "Change time"), act.onMove]
+    : left > 0 && !b.absence_notified_at ? [L("עדכון שלא אגיע", "Tell us I can't come"), act.onAbsence] : null;
+  const look = main ? "btn btn-line btn-icon" : "btn btn-line";
+  const name = (text) => (main ? { "aria-label": text, title: text } : {});
+  const add = L("הוספה ליומן", "Add to calendar"), share = L("שליחה לוואטסאפ", "Send to WhatsApp");
   return <>
     <div className="acts">
-      {canChange && <button type="button" className="btn btn-line" onClick={() => act.onMove(b)}>{L("שינוי מועד", "Change time")}</button>}
-      <button type="button" className="btn btn-line" aria-expanded={calendar === "here"} aria-controls={id}
-        onClick={() => setCalendar(calendar ? "" : !inSheet && isPhone() ? "drawer" : "here")}>{L("הוספה ליומן", "Add to calendar")}</button>
-      <div className={`unfold${calendar === "here" ? " open" : ""}`} id={id} role="group" aria-label={L("הוספה ליומן", "Add to calendar")}>
-        <div>{calendar === "here" && <CalendarChoice b={b} />}</div>
-      </div>
-      <a className="btn btn-line" href={waLink(profile?.phone || "", shareText(b))} target="_blank" rel="noopener noreferrer">{L("שליחה לוואטסאפ", "Send to WhatsApp")}</a>
-      {canChange && <button type="button" className="btn btn-line" onClick={() => act.onCancel(b)}>{L("ביטול הטיפול", "Cancel treatment")}</button>}
-      {left > 0 && !canChange && !b.absence_notified_at && <button type="button" className="btn btn-line wide" onClick={() => act.onAbsence(b)}>{L("עדכון שלא אגיע", "Tell us I can't come")}</button>}
+      {main && <button type="button" className="btn btn-tone" onClick={() => main[1](b)}>{main[0]}</button>}
+      <button type="button" className={look} {...name(add)} aria-expanded={calendar === "here"} aria-controls={id}
+        onClick={() => setCalendar(calendar ? "" : !inSheet && isPhone() ? "drawer" : "here")}>{calendarIcon}{!main && add}</button>
+      <a className={look} aria-label={share} title={share} href={waLink(profile?.phone || "", shareText(b))} target="_blank" rel="noopener noreferrer">{waIcon}{!main && L("וואטסאפ", "WhatsApp")}</a>
     </div>
+    <div className={`unfold${calendar === "here" ? " open" : ""}`} id={id} role="group" aria-label={add}>
+      <div>{calendar === "here" && <CalendarChoice b={b} />}</div>
+    </div>
+    {canChange && <button type="button" className="link link-bad" onClick={() => act.onCancel(b)}>{L("ביטול הטיפול", "Cancel treatment")}</button>}
     {b.absence_notified_at && <p className="alert alert-info">{absenceThanks()}</p>}
     {calendar === "drawer" && <CalendarDrawer b={b} onClose={() => setCalendar("")} />}
   </>;
@@ -103,13 +108,13 @@ const FEW = 4;   // past treatments that show before "show all"
 export function Past({ list }) {
   const [all, setAll] = useState(false);
   if (!list.length) return null;
-  const came = { attended: L("הגעת", "Attended"), no_show: L("לא הגעת", "Missed") };
+  const came = { attended: `✓ ${L("הגעת", "Attended")}`, no_show: L("לא הגעת", "Missed") };
   return (
     <section className="part past">
       <h3>{L("קודמים", "Past")}{list.length > 0 && <span className="tn sub"> ({list.length})</span>}</h3>
         <ul>{(all ? list : list.slice(0, FEW)).map((b) => (
           <li key={b.booking_id}><span><span className="tn">{dayFull(b.starts_at)}, {new Date(b.starts_at).getFullYear()}</span><span className="sub"><What b={b} /></span></span>
-            {came[b.attendance] && <span className="sub">{came[b.attendance]}</span>}</li>
+            {came[b.attendance] && <span className={`came ${b.attendance}`}>{came[b.attendance]}</span>}</li>
         ))}</ul>
         {list.length > FEW && <button type="button" className="link" aria-expanded={all} onClick={() => setAll(!all)}>{all ? L("הצגת פחות", "Show fewer") : L("הצגת כל הטיפולים", "Show all")}</button>}
     </section>

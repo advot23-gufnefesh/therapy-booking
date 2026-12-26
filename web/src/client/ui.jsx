@@ -71,7 +71,8 @@ export function Nav({ at }) {
   );
 }
 
-const waIcon = <svg viewBox="0 0 24 24" width="27" height="27" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
+export const calendarIcon = navIcon(<><rect x="3.500" y="5" width="17" height="15.500" rx="3.500" /><path d="M3.500 10h17M8 3v4M16 3v4M12 12.700v5M9.500 15.200h5" /></>);
+export const waIcon = <svg viewBox="0 0 24 24" width="27" height="27" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
   <path d="M3.6 20.4l1.2-4.300A8.600 8.600 0 1 1 8 19.300Z" />
   <path d="M8.900 8.100c.4-.5 1-.4 1.200.1l.5 1.200c.1.300 0 .6-.2.800l-.4.400c.6 1.300 1.600 2.300 2.900 2.900l.4-.4c.2-.2.500-.3.800-.2l1.200.5c.5.2.6.8.1 1.200-.7.700-1.700.900-2.700.500a7.800 7.800 0 0 1-4.300-4.300c-.4-1-.2-2 .5-2.700Z" fill="currentColor" stroke="none" />
 </svg>;
@@ -174,9 +175,8 @@ export const HeldFor = ({ left }) => <>
 </>;
 
 // the chosen time, with the remaining minutes as a ring around it (part: 0 to 1)
-export const Dial = ({ b, part, done }) => (
-  <div className={`dial tn${done ? " done" : ""}`}>
-    {done && <Rings flat={1} from={2} />}
+export const Dial = ({ b, part }) => (
+  <div className="dial tn">
     <svg className="dial-ring" viewBox="0 0 172 172" aria-hidden="true">
       <circle cx="86" cy="86" r="80" className="dial-track" />
       <circle cx="86" cy="86" r="80" className="dial-left" pathLength="1" strokeDasharray={`${Math.max(.0001, part)} 2`} />

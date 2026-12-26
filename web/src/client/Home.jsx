@@ -28,6 +28,8 @@ function useSessionWatch() {
   }, []);
 }
 
+const PlusIcon = () => <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>;
+
 // Two screens: the home page (what is booked and what was), and #/book, where a time is chosen.
 export default function Home({ route }) {
   const booking = route === "/book";
@@ -110,9 +112,13 @@ export default function Home({ route }) {
     <div className="home dash">
       <h1 className="dash-hello">{greeting()}, <bdi>{profile.first_name}</bdi></h1>
       <section className="mine" aria-labelledby="mine-title">
-        <h2 id="mine-title">{L("התורים שלי", "My bookings")}</h2>
-        {next ? <Next b={next} now={now} profile={profile} act={act} /> : <NoNext first={!past.length} />}
-        <a className="btn btn-main btn-block dash-book" href="#/book">{next ? L("קביעת טיפול נוסף", "Book another treatment") : L("קביעת טיפול", "Book a treatment")}</a>
+        <div className="mine-head">
+          <h2 id="mine-title">{L("התורים שלי", "My bookings")}</h2>
+          {next && <a className="btn btn-main btn-small" href="#/book"><PlusIcon />{L("קביעת טיפול נוסף", "Book another")}</a>}
+        </div>
+        {next ? <Next b={next} now={now} profile={profile} act={act} /> : <>
+          <NoNext first={!past.length} />
+          <a className="btn btn-main btn-block dash-book" href="#/book">{L("קביעת טיפול", "Book a treatment")}</a></>}
         <Later list={coming.slice(1)} onOpen={act.onOpen} />
         <Past list={past} />
       </section>

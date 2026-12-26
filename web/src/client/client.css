@@ -52,6 +52,8 @@ main:focus, .modal:focus, .alert:focus { outline: none; }
 .btn-block { width: 100%; }
 .btn-main { min-height: 56px; background: var(--deep); color: var(--on-deep); font-size: 18px; font-weight: 700; }
 .btn-bad { min-height: 56px; background: var(--bad-soft); color: var(--bad); font-weight: 700; box-shadow: inset 0 0 0 1.5px var(--bad); }
+.btn-tone { background: var(--soft); color: var(--ink); font-weight: 700; }
+.btn-small { min-height: 44px; padding: 6px 18px 6px 16px; font-size: 16px; }
 .btn-line { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line); }
 .btn-quiet { min-height: 44px; color: var(--deep); padding-inline: 12px; font-size: 15px; }
 .btn:disabled { opacity: .6; }
@@ -137,40 +139,39 @@ main:focus, .modal:focus, .alert:focus { outline: none; }
 .round { left: calc(50% - 360px); top: calc(50% - 360px); }
 .next h3 { margin-top: 8px; font-size: 24px; line-height: 1.25; }
 .dash-book { position: relative; margin-top: 16px; }
-/* everything about my appointments is one card: the next one, the later ones, the past ones */
+/* my appointments: one list. Each appointment has its own background, the list has none */
 .dash { max-width: 560px; margin: 0 auto; }
-.mine { position: relative; margin-top: 16px; padding: 24px 20px; background: var(--surface); border-radius: 36px; box-shadow: var(--shadow); }
-.mine .next { margin-top: 16px; }
-.part { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--hair); }
+.mine { margin-top: 20px; }
+.mine-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 44px; }
+.mine .next { margin-top: 12px; }
+.visit, .past li { background: var(--surface); border-radius: 28px; }
+.visit { padding: 24px; }
+.visit:has(> .link-bad) { padding-bottom: 10px; }
+.part { margin-top: 32px; }
 .next .sub { font-size: 18px; overflow-wrap: anywhere; }
-.acts { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
-.acts .btn { padding-inline: 10px; }
-.acts .wide { grid-column: 1 / -1; }
+.acts { position: relative; display: flex; gap: 10px; margin-top: 16px; }
+.acts .btn { flex: 1; min-width: 0; padding-inline: 10px; }
+.acts .btn-icon { flex: none; width: 48px; padding: 0; color: var(--deep); }
+.acts svg { flex: none; width: 22px; height: 22px; }
+.link-bad { display: block; margin-top: 4px; color: var(--bad); }
+.modal .link-bad { margin-inline: auto; }
 /* more choices, opened in place under the buttons */
-.unfold { grid-column: 1 / -1; order: 1; display: grid; grid-template-rows: 0fr; margin-top: -10px; transition: grid-template-rows .24s var(--ease-out), margin .24s var(--ease-out); }
-.unfold.open { grid-template-rows: 1fr; margin-top: 0; }
+.unfold { display: grid; grid-template-rows: 0fr; margin-top: 0; transition: grid-template-rows .24s var(--ease-out), margin .24s var(--ease-out); }
+.unfold.open { grid-template-rows: 1fr; margin-top: 10px; }
+.modal .unfold:not(.open) { margin-top: -12px; }
 .unfold > div { overflow: hidden; min-height: 0; }
 .unfold .choice { padding: 12px; border-radius: 28px; background: var(--water); }
 .acts [aria-expanded="true"] { background: var(--soft); }
 .choice { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .choice .chip { display: grid; place-items: center; min-height: 48px; text-align: center; text-decoration: none; color: var(--ink); }
 .later ul { margin-top: 8px; display: grid; gap: 8px; }
-.later-row { display: grid; width: 100%; min-height: 60px; padding: 8px 24px; border-radius: 30px; text-align: start; background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line); line-height: 1.35; align-content: center; transition: transform .14s var(--ease-out), background-color .15s ease; overflow-wrap: anywhere; }
-.past ul { margin-top: 8px; }
-.past li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--hair); overflow-wrap: anywhere; }
-.past li:first-child { border-top: 0; }
+.later-row { display: grid; width: 100%; min-height: 60px; padding: 8px 24px; border-radius: 30px; text-align: start; background: var(--surface); line-height: 1.35; align-content: center; transition: transform .14s var(--ease-out), background-color .15s ease; overflow-wrap: anywhere; }
+.past ul { margin-top: 8px; display: grid; gap: 8px; }
+.past li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 20px; overflow-wrap: anywhere; }
+.came { flex: none; padding: 4px 14px; border-radius: 16px; font-size: 15px; font-weight: 600; color: var(--ink-2); box-shadow: inset 0 0 0 1.5px var(--hair); }
+.came.attended { background: var(--soft); color: var(--ink); box-shadow: none; }
 .past li > span:first-child > span { display: block; }
 
-/* on a phone each appointment has its own background, and the whole list has none */
-@media (max-width: 639px) {
-  .mine { padding: 0; background: none; box-shadow: none; border-radius: 0; }
-  .visit, .past li { background: var(--surface); border-radius: 28px; }
-  .visit { padding: 20px; }
-  .part { margin-top: 28px; padding-top: 0; border-top: 0; }
-  .past ul { display: grid; gap: 8px; }
-  .past li { padding: 12px 20px; border-top: 0; }
-  .later-row { padding-inline: 20px; border-radius: 28px; box-shadow: none; }
-}
 
 /* ---------- choosing a time ---------- */
 .book-head { position: relative; padding-top: 12px; }
@@ -210,9 +211,6 @@ main:focus, .modal:focus, .alert:focus { outline: none; }
 .pending .acts { margin-top: 0; }
 .dial { position: relative; width: 172px; height: 172px; margin: 0 auto; display: grid; place-items: center; background: var(--surface); border-radius: 50%; text-align: center; }
 .dial > div { position: relative; }
-.dial .rings { left: calc(50% - 360px); top: calc(50% - 360px); }
-.dial.done .rings ellipse { opacity: 0; animation: ripple 2.4s var(--ease-out); }
-@keyframes ripple { from { transform: scale(.3); opacity: 0; } 25% { opacity: var(--o); } to { opacity: 0; } }
 .dial-ring { position: absolute; inset: 0; transform: rotate(-90deg); border-radius: 50%; background: var(--surface); }
 .dial-ring circle { fill: none; stroke-width: 7; }
 .dial-track { stroke: var(--soft); }
@@ -231,7 +229,7 @@ main:focus, .modal:focus, .alert:focus { outline: none; }
 
 /* ---------- sheets ---------- */
 .scrim { position: fixed; inset: 0; z-index: 50; background: var(--scrim); display: flex; align-items: flex-end; justify-content: center; animation: fade .2s ease; }
-.modal { width: 100%; max-width: 520px; max-height: calc(100dvh / var(--zoom, 1) - 24px); overflow-y: auto; overscroll-behavior: contain; padding: 32px 24px calc(20px + var(--safe-b)); background: var(--surface); border-radius: 36px 36px 0 0; text-align: center; display: grid; gap: 12px; align-content: start; animation: up .36s var(--ease-drawer); overflow-wrap: anywhere; }
+.modal { width: 100%; max-width: 520px; max-height: calc(100dvh / var(--zoom, 1) - 24px); overflow: hidden auto; overscroll-behavior: contain; padding: 32px 24px calc(20px + var(--safe-b)); background: var(--surface); border-radius: 36px 36px 0 0; text-align: center; display: grid; gap: 12px; align-content: start; animation: up .36s var(--ease-drawer); overflow-wrap: anywhere; }
 .modal > * { min-width: 0; }
 .modal.wave { padding-top: 0; background: radial-gradient(ellipse 75% 46px at 50% 80px, var(--surface) 99%, transparent) no-repeat, linear-gradient(var(--surface), var(--surface)) 0 80px / 100% 100% no-repeat; border-radius: 0; }
 .modal.wave .dial { margin-bottom: -4px; }

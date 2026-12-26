@@ -154,7 +154,7 @@ export function PaymentCheck({ id, profile, onClose, onReport }) {
 
   if (state === "confirmed") return (
     <Sheet onClose={onClose} wave={Boolean(b)}>
-      {b && <Dial b={b} part={1} done />}
+      {b && <Dial b={b} part={1} />}
       <h2>{L("הטיפול נקבע", "Your treatment is booked")}</h2>
       {b && <p>{dayFull(b.starts_at)}<br /><What b={b} /></p>}
       <p className="sub">{L("התשלום התקבל, ואישור נשלח אליך למייל.", "We received your payment and emailed you a confirmation.")}</p>
