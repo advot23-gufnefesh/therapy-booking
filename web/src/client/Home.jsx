@@ -3,9 +3,9 @@ import { supabase, weekStartKey } from "../lib.js";
 import { L } from "../prefs.js";
 import { useApp, Spinner, useTitle } from "../ctx.jsx";
 import { endedSession, leave, greeting, rpc } from "./api.js";
-import { Header, LoadError } from "./ui.jsx";
+import { Header, HeadRings, LoadError } from "./ui.jsx";
 import Booking from "./Booking.jsx";
-import { Next, Later, Past, CancelSheet, AbsenceSheet, DetailsSheet } from "./Treatments.jsx";
+import { Next, NoNext, Later, Past, CancelSheet, AbsenceSheet, DetailsSheet } from "./Treatments.jsx";
 import { Pending, PaymentCheck } from "./Payment.jsx";
 
 // asks the server every 20 seconds whether this sign-in is still the active one, and tells it whether the person did anything
@@ -28,9 +28,13 @@ function useSessionWatch() {
   }, []);
 }
 
-export default function Home() {
+const BackArrow = () => <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>;
+
+// Two screens: the home page (what is booked and what was), and #/book, where a time is chosen.
+export default function Home({ route }) {
+  const booking = route === "/book";
   const { session, notify } = useApp();
-  useTitle(L("הטיפולים שלי", "My treatments"));
+  useTitle(booking ? L("קביעת טיפול", "Book a treatment") : L("הטיפולים שלי", "My treatments"));
   useSessionWatch();
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 30_000); return () => clearInterval(t); }, []);
@@ -57,6 +61,9 @@ export default function Home() {
       if (loaded.current) notify(L("הרשימה לא התעדכנה. כדאי לבדוק את החיבור לאינטרנט.", "The list was not updated. Check your internet connection.")); else setFailed(true);
     }
   }, [session.user.id, notify]);
+  // moving between the two screens: keyboard and screen reader users start at the top of the new one
+  const shown = useRef(booking);
+  useEffect(() => { if (shown.current !== booking) { shown.current = booking; document.getElementById("main")?.focus({ preventScroll: true }); } }, [booking]);
   const refresh = useCallback(() => { load(); setVersion((v) => v + 1); }, [load]);
   useEffect(() => { load(); }, [load]);
   // coming back to the tab: what was free may not be free any more
@@ -93,20 +100,31 @@ export default function Home() {
         onStop={() => setMoving(null)} onMoved={() => { setMoving(null); refresh(); }} />
     </div>);
   else if (pending) body = <div className="home one"><Pending b={pending} profile={profile} onCancel={act.onCancel} onPaid={() => setPaid(pending.booking_id)} onGone={refresh} /></div>;
-  else body = (
-    <div className={`home ${next ? "has-next" : "is-free"}`}>
-      <div className="home-side">
-        {next
-          ? <><Next b={next} now={now} profile={profile} act={act} /><Later list={coming.slice(1)} onOpen={act.onOpen} /></>
-          : <div className="hello"><h1>{greeting()}, <bdi>{profile.first_name}</bdi></h1><p>{L("מתי נוח לך להגיע?", "When would you like to come?")}</p></div>}
+  else if (booking) body = (
+    <div className="home moving">
+      <div className="book-head"><HeadRings />
+        <a className="btn btn-quiet back" href="#/"><BackArrow />{L("חזרה לדף הבית", "Back to home")}</a>
+        <h1>{L("קביעת טיפול", "Book a treatment")}</h1>
+        <p>{L("מתי נוח לך להגיע?", "When would you like to come?")}</p>
       </div>
-      <Booking key={next ? "next" : "first"} bookedWeeks={bookedWeeks} hasNext={Boolean(next)} version={version} profile={profile} onChanged={load} />
-      <Past list={past} />
+      <Booking key="book" bookedWeeks={bookedWeeks} version={version} profile={profile} onChanged={load} />
+    </div>);
+  else body = (
+    <div className="home dash">
+      <h1 className="dash-hello">{greeting()}, <bdi>{profile.first_name}</bdi></h1>
+      <div className="dash-main">
+        {next ? <Next b={next} now={now} profile={profile} act={act} /> : <NoNext first={!past.length} />}
+        <a className="btn btn-main btn-block dash-book" href="#/book">{next ? L("קביעת טיפול נוסף", "Book another treatment") : L("קביעת טיפול", "Book a treatment")}</a>
+      </div>
+      <div className="dash-side">
+        <Later list={coming.slice(1)} onOpen={act.onOpen} />
+        <Past list={past} />
+      </div>
     </div>);
 
   return (
     <div className="shell">
-      <Header signedIn onHome={(e) => { e.preventDefault(); setMoving(null); setSheet(null); window.scrollTo(0, 0); refresh(); }} />
+      <Header signedIn onHome={(e) => { e.preventDefault(); setMoving(null); setSheet(null); if (booking) window.location.hash = "#/"; window.scrollTo(0, 0); refresh(); }} />
       <main id="main" tabIndex={-1}>{body}</main>
       <footer className="foot"><a href="#/privacy">{L("מדיניות הפרטיות", "Privacy policy")}</a></footer>
 

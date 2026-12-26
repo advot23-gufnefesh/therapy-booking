@@ -77,8 +77,8 @@ function App() {
   if (route === "/privacy") page = <Privacy signedIn={is === "ok"} />;
   else if (session === undefined || (session && (is === null || is === "out"))) page = <Wait />;
   else if (session && is === "error") page = <div className="center"><LoadError onRetry={() => { setState({ uid: null, is: null }); setTries(tries + 1); }}>{L("האתר לא הצליח להתחבר כרגע.", "The site could not connect just now.")}</LoadError></div>;
-  else if (session) page = <Home />;
-  else page = route === "/register" ? <Register /> : route === "/reset" ? <Reset key="r" /> : route === "/first" ? <Reset key="f" first /> : <Login />;
+  else if (session) page = <Home route={route} />;
+  else page = route === "/register" ? <Register /> : route === "/reset" ? <Reset /> : <Login />;
 
   return (
     <AppCtx.Provider value={{ session, notify }}>

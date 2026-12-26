@@ -64,7 +64,7 @@ function Layout({ children }) {
 
 // what is wrong with one field, as a message code ("" = fine)
 const IL_PHONE = /^(0|972)(5\d{8}|[23489]\d{7}|7[2-9]\d{7})$/;
-function fieldProblem(name, value) {
+function fieldProblem(name, value, fd) {
   const v = String(value ?? "").trim();
   if (name === "first") return v ? "" : "NEED_FIRST";
   if (name === "last") return v ? "" : "NEED_LAST";
@@ -73,6 +73,7 @@ function fieldProblem(name, value) {
   if (name === "code") return v.replace(/\D/g, "").length === 6 ? "" : "NEED_CODE";
   if (name === "password") return value ? "" : "NEED_PASSWORD";
   if (name === "new_password") return String(value ?? "").length >= 8 ? "" : "BAD_PASSWORD";
+  if (name === "confirm_password") return !value ? "NEED_CONFIRM" : value === fd.get("new_password") ? "" : "PASSWORD_MISMATCH";
   return "";
 }
 // server answers that belong to one specific field
@@ -94,7 +95,7 @@ function useSubmit(fields, fn, start = "") {
   const submit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const problems = Object.fromEntries(fields.map((f) => [f, fieldProblem(f, fd.get(f))]).filter(([, m]) => m));
+    const problems = Object.fromEntries(fields.map((f) => [f, fieldProblem(f, fd.get(f), fd)]).filter(([, m]) => m));
     setProblem({ bad: problems, error: "" });
     if (Object.keys(problems).length) return;
     setBusy(true);
@@ -117,13 +118,19 @@ function Field({ name, label, bad, hint, children, ...input }) {
   );
 }
 
-function Password({ isNew, ...p }) {
+// an eye = show the password, a crossed-out eye = hide it
+const Eye = ({ off }) => (
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />{off && <path d="M4 20 20 4" />}
+  </svg>
+);
+function Password({ isNew, confirm, ...p }) {
   const [show, setShow] = useState(false);
   return (
-    <Field name={isNew ? "new_password" : "password"} label={isNew ? L("סיסמה חדשה", "New password") : L("סיסמה", "Password")} dir="ltr" maxLength={72}
+    <Field name={confirm ? "confirm_password" : isNew ? "new_password" : "password"} label={confirm ? L("אימות סיסמה", "Confirm password") : isNew ? L("סיסמה חדשה", "New password") : L("סיסמה", "Password")} dir="ltr" maxLength={72}
       type={show ? "text" : "password"} autoComplete={isNew ? "new-password" : "current-password"} autoCapitalize="none" spellCheck={false}
-      hint={isNew ? L("8 תווים לפחות", "At least 8 characters") : undefined} {...p}>
-      <button type="button" className="show" onClick={() => setShow(!show)}>{show ? L("הסתרה", "Hide") : L("הצגה", "Show")}<span className="sr-only"> {L("של הסיסמה", "password")}</span></button>
+      hint={isNew && !confirm ? L("8 תווים לפחות", "At least 8 characters") : undefined} {...p}>
+      <button type="button" className="show" aria-label={show ? L("הסתרת הסיסמה", "Hide password") : L("הצגת הסיסמה", "Show password")} onClick={() => setShow(!show)}><Eye off={show} /></button>
     </Field>
   );
 }
@@ -153,8 +160,8 @@ export function Login() {
         <Email bad={bad} />
         <Password bad={bad} />
         <Go busy={busy}>{L("כניסה", "Sign in")}</Go>
-        <p className="auth-links"><a href="#/reset">{L("שכחתי סיסמה", "Forgot password")}</a><a href="#/first">{L("כניסה ראשונה עם סיסמה", "First time with a password")}</a></p>
-        <p className="auth-switch">{L("עוד אין לך חשבון?", "No account yet?")} <a href="#/register">{L("להרשמה", "Register")}</a></p>
+        <p className="auth-links"><a href="#/reset">{L("שכחתי סיסמה", "Forgot password")}</a></p>
+        <p className="auth-switch">{L("פעם ראשונה באתר?", "First time here?")} <a href="#/register">{L("להרשמה", "Register")}</a></p>
         <PrivacyNote />
       </form>
     </Layout>
@@ -166,7 +173,7 @@ const RESEND_WAIT = 30;   // seconds before another code can be asked for
 // The code from the email, for both registering and choosing a password.
 // onCode(code, newPassword) signs in; onResend asks for another code.
 function CodeStep({ title, lead, email, withPassword, submitText, onCode, onResend, onBack, backText }) {
-  const { busy, error, bad, submit, form } = useSubmit(withPassword ? ["code", "new_password"] : ["code"], (fd) => onCode(fd.get("code"), fd.get("new_password")));
+  const { busy, error, bad, submit, form } = useSubmit(withPassword ? ["code", "new_password", "confirm_password"] : ["code"], (fd) => onCode(fd.get("code"), fd.get("new_password")));
   const [wait, setWait] = useState(RESEND_WAIT);
   const [resend, setResend] = useState({ state: "" });   // "" | sending | sent | failed
   useEffect(() => { form.current?.elements.code.focus(); }, []);
@@ -191,7 +198,7 @@ function CodeStep({ title, lead, email, withPassword, submitText, onCode, onRese
       <Problem error={error} />
       <Field name="code" label={L("הקוד מהמייל", "Code from the email")} bad={bad} hint={L("בתוקף ל-10 דקות. לפעמים המייל מגיע לספאם.", "Valid for 10 minutes. The email may be in your spam folder.")}
         dir="ltr" inputMode="numeric" autoComplete="one-time-code" maxLength={7} />
-      {withPassword && <><input type="hidden" name="username" autoComplete="username" value={email} readOnly /><Password isNew bad={bad} /></>}
+      {withPassword && <><input type="hidden" name="username" autoComplete="username" value={email} readOnly /><Password isNew bad={bad} /><Password isNew confirm bad={bad} /></>}
       <Go busy={busy}>{submitText}</Go>
       <button type="button" className="btn btn-quiet btn-block" onClick={again} disabled={busy || wait > 0 || resend.state === "sending"}>
         {wait > 0 ? L(`קוד חדש, בעוד ${wait} שניות`, `New code in ${wait} seconds`) : L("שליחת קוד חדש", "Send a new code")}</button>
@@ -232,7 +239,7 @@ export function Register() {
 }
 
 function DetailsStep({ d, problem, onSend }) {
-  const { busy, error, bad, submit, form } = useSubmit(["first", "last", "phone", "email", "new_password"], (fd) =>
+  const { busy, error, bad, submit, form } = useSubmit(["first", "last", "phone", "email", "new_password", "confirm_password"], (fd) =>
     onSend({ first_name: clean(fd.get("first")), last_name: clean(fd.get("last")), phone: fd.get("phone"), email: clean(fd.get("email")), password: fd.get("new_password"), website: fd.get("website") ?? "" }), problem);
   return (
     <form onSubmit={submit} ref={form} noValidate>
@@ -245,6 +252,7 @@ function DetailsStep({ d, problem, onSend }) {
       <Field name="phone" label={L("טלפון", "Phone")} bad={bad} defaultValue={d?.phone} type="tel" dir="ltr" inputMode="tel" autoComplete="tel" maxLength={16} />
       <Email bad={bad} defaultValue={d?.email} hint={L("לכתובת הזו יישלח קוד", "We will send a code to this address")} />
       <Password isNew bad={bad} label={L("סיסמה", "Password")} defaultValue={d?.password} />
+      <Password isNew confirm bad={bad} defaultValue={d?.password} />
       {/* trap for bots: invisible to people, left empty by them */}
       <div aria-hidden="true" className="sr-only"><label htmlFor="website">אתר</label><input id="website" name="website" tabIndex={-1} autoComplete="off" /></div>
       <Go busy={busy}>{L("שליחת קוד למייל", "Email me a code")}</Go>
@@ -254,9 +262,9 @@ function DetailsStep({ d, problem, onSend }) {
   );
 }
 
-// Choosing a password with an emailed code. first: for clients who registered before the site had passwords.
-export function Reset({ first }) {
-  const title = first ? L("כניסה ראשונה עם סיסמה", "First time with a password") : L("בחירת סיסמה חדשה", "Choose a new password");
+// Choosing a password with an emailed code. Also serves clients who registered before the site had passwords.
+export function Reset() {
+  const title = L("בחירת סיסמה חדשה", "Choose a new password");
   useTitle(title);
   const [email, setEmail] = useState("");
   const [codeId, setCodeId] = useState("");
@@ -273,9 +281,7 @@ export function Reset({ first }) {
             onResend={() => requestCode(email)} onBack={() => setCodeId("")} backText={L("חזרה לתיקון המייל", "Go back and change the email")} />
         : <form onSubmit={submit} ref={form} noValidate>
             <h2>{title}</h2>
-            <p className="lead">{first
-              ? L("החשבון והטיפולים שלך נשמרו. שולחים קוד למייל שאיתו נרשמת, ואז בוחרים סיסמה.", "Your account and treatments are kept. We email a code to the address you registered with, and then you choose a password.")
-              : L("שולחים קוד למייל שאיתו נרשמת, ואז בוחרים סיסמה.", "We email a code to the address you registered with, and then you choose a password.")}</p>
+            <p className="lead">{L("שולחים קוד למייל שאיתו נרשמת, ואז בוחרים סיסמה.", "We email a code to the address you registered with, and then you choose a password.")}</p>
             <Problem error={error} />
             <Email bad={bad} defaultValue={email} />
             <Go busy={busy}>{L("שליחת קוד למייל", "Email me a code")}</Go>

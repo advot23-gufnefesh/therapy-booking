@@ -14,6 +14,8 @@ const MESSAGES = {
   NEED_PHONE: ["חסר מספר טלפון.", "Enter your phone number."],
   NEED_PASSWORD: ["חסרה סיסמה.", "Enter your password."],
   BAD_PASSWORD: ["הסיסמה צריכה להיות באורך 8 תווים לפחות.", "Use at least 8 characters."],
+  NEED_CONFIRM: ["צריך להקליד את הסיסמה פעם נוספת.", "Enter the password again."],
+  PASSWORD_MISMATCH: ["הסיסמאות אינן זהות.", "The passwords do not match."],
   WEAK_PASSWORD: ["הסיסמה הזו קלה מדי לניחוש. כדאי לבחור סיסמה אחרת.", "This password is too easy to guess. Choose another one."],
   BAD_EMAIL: ["כתובת המייל אינה תקינה. לדוגמה: name@example.com", "This email address is not valid. Example: name@example.com"],
   INVALID_EMAIL: ["הכתובת הזו אינה תקינה או שאינה יכולה לקבל מיילים.", "This email address is not valid or cannot receive mail."],

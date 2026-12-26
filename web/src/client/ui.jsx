@@ -21,6 +21,16 @@ export const Rings = ({ k, flat = .42, from = 0, className = "" }) => (
   </svg>
 );
 
+// close around a drop, so that no ring runs through the text near it
+export const DropRings = ({ k }) => (
+  <svg key={k} className="rings round" viewBox="-360 -360 720 720" width="720" height="720" aria-hidden="true">
+    {[[108, .5], [120, .32], [133, .18]].map(([r, o], i) => <ellipse key={r} rx={r} ry={r} strokeWidth={2} style={{ "--o": o, animationDelay: `${i * 60}ms` }} />)}
+  </svg>
+);
+
+// beside the title of the booking screen, away from the days and times
+export const HeadRings = () => <span className="head-rings" aria-hidden="true"><Rings k="head" /></span>;
+
 export function Header({ signedIn, onHome }) {
   return (
     <header className="top">

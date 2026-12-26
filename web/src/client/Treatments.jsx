@@ -4,7 +4,7 @@ import { L } from "../prefs.js";
 import { useApp, Spinner } from "../ctx.jsx";
 import { CHANGE_MS } from "./config.js";
 import { dayFull, dayShort, downloadIcs, endedSession, errText, googleUrl, rpc, shareText } from "./api.js";
-import { CloseButton, Rings, Sheet, What, When } from "./ui.jsx";
+import { CloseButton, DropRings, Sheet, What, When } from "./ui.jsx";
 
 const inDays = (d) => (d <= 0 ? L("היום", "Today") : d === 1 ? L("מחר", "Tomorrow") : d === 2 ? L("בעוד יומיים", "In 2 days") : L(`בעוד ${d} ימים`, `In ${d} days`));
 
@@ -44,12 +44,27 @@ export function Next({ b, now, profile, act }) {
   return (
     <section className="next" aria-labelledby="next-title">
       <div className="drop-box">
-        <Rings k={b.booking_id + b.starts_at} flat={1} from={1} className="round" />
+        <DropRings k={b.booking_id + b.starts_at} />
         <div className="drop tn"><span>{inDays(daysUntil(b.starts_at))}</span><b>{fmtTime(b.starts_at)}</b><span>{dayShort(b.starts_at)}</span></div>
       </div>
-      <h1 id="next-title">{L("הטיפול הבא שלך", "Your next treatment")}</h1>
+      <h2 id="next-title">{L("הטיפול הבא שלך", "Your next treatment")}</h2>
       <p className="sub"><What b={b} /></p>
       <Actions b={b} now={now} profile={profile} act={act} />
+    </section>
+  );
+}
+
+// nothing is booked: the same place on the page, with an empty drop
+export function NoNext({ first }) {
+  return (
+    <section className="next" aria-labelledby="next-title">
+      <div className="drop-box">
+        <DropRings k="none" />
+        <div className="drop drop-empty"><svg viewBox="0 0 24 24" width="64" height="64" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3.5" y="5" width="17" height="15.500" rx="3.500" /><path d="M3.500 10h17M8 3v4M16 3v4M12 12.700v5M9.500 15.200h5" /></svg></div>
+      </div>
+      <h2 id="next-title">{first ? L("עוד לא נקבע לך טיפול", "You have no treatment booked yet") : L("אין לך טיפול קרוב", "You have no upcoming treatment")}</h2>
+      <p className="sub">{L("אפשר לקבוע טיפול אחד בכל שבוע.", "You can book one treatment each week.")}</p>
     </section>
   );
 }
@@ -57,8 +72,8 @@ export function Next({ b, now, profile, act }) {
 export function Later({ list, onOpen }) {
   if (!list.length) return null;
   return (
-    <section className="later">
-      <h2>{L("ואחריו", "After that")}</h2>
+    <section className="panel later">
+      <h2>{L("הטיפולים שאחריו", "After that")}</h2>
       <ul>{list.map((b) => (
         <li key={b.booking_id}><button type="button" className="later-row" onClick={() => onOpen(b)}>
           <span className="tn"><strong>{dayShort(b.starts_at)}</strong>, {fmtTime(b.starts_at)}</span><span className="sub"><What b={b} /></span>
@@ -79,17 +94,21 @@ export function DetailsSheet({ b, now, profile, act, onClose }) {
   );
 }
 
+const FEW = 4;   // past treatments that show before "show all"
 export function Past({ list }) {
-  if (!list.length) return null;
+  const [all, setAll] = useState(false);
   const came = { attended: L("הגעת", "Attended"), no_show: L("לא הגעת", "Missed") };
   return (
-    <details className="past">
-      <summary>{L("טיפולים קודמים", "Past treatments")} <span className="tn">({list.length})</span></summary>
-      <ul>{list.map((b) => (
-        <li key={b.booking_id}><span><span className="tn">{dayFull(b.starts_at)}, {new Date(b.starts_at).getFullYear()}</span><span className="sub"><What b={b} /></span></span>
-          {came[b.attendance] && <span className="sub">{came[b.attendance]}</span>}</li>
-      ))}</ul>
-    </details>
+    <section className="panel past">
+      <h2>{L("טיפולים קודמים", "Past treatments")}{list.length > 0 && <span className="tn sub"> ({list.length})</span>}</h2>
+      {!list.length ? <p className="sub">{L("עוד לא היו לך טיפולים. אחרי הטיפול הראשון הוא יופיע כאן.", "No treatments yet. Your first one will appear here afterwards.")}</p> : <>
+        <ul>{(all ? list : list.slice(0, FEW)).map((b) => (
+          <li key={b.booking_id}><span><span className="tn">{dayFull(b.starts_at)}, {new Date(b.starts_at).getFullYear()}</span><span className="sub"><What b={b} /></span></span>
+            {came[b.attendance] && <span className="sub">{came[b.attendance]}</span>}</li>
+        ))}</ul>
+        {list.length > FEW && <button type="button" className="link" aria-expanded={all} onClick={() => setAll(!all)}>{all ? L("הצגת פחות", "Show fewer") : L("הצגת כל הטיפולים", "Show all")}</button>}
+      </>}
+    </section>
   );
 }
 

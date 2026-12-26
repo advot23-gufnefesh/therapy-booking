@@ -4,7 +4,7 @@ import { L } from "../prefs.js";
 import { Spinner } from "../ctx.jsx";
 import { HOLD_MS } from "./config.js";
 import { dayFull, rpc } from "./api.js";
-import { CloseButton, Dial, HeldFor, Rings, Sheet, useCountdown, WaLink, What } from "./ui.jsx";
+import { CloseButton, Dial, HeldFor, DropRings, Sheet, useCountdown, WaLink, What } from "./ui.jsx";
 import { Actions } from "./Treatments.jsx";
 
 // chosen but not paid yet: this is the whole screen, without a calendar
@@ -18,7 +18,7 @@ export function Pending({ b, profile, onCancel, onPaid, onGone }) {
   }, [left > 0, onGone]);
   return (
     <section className="pending" aria-labelledby="pending-title">
-      <div className="dial-box"><Rings k={b.booking_id} flat={1} from={1} className="round" /><Dial b={b} part={left / HOLD_MS} /></div>
+      <div className="dial-box"><DropRings k={b.booking_id} /><Dial b={b} part={left / HOLD_MS} /></div>
       <h1 id="pending-title">{left > 0 ? L("הטיפול מחכה לתשלום", "Your treatment is waiting for payment") : L("הזמן לתשלום הסתיים", "The time to pay has ended")}</h1>
       <p>{dayFull(b.starts_at)}<br /><What b={b} /></p>
       {left > 0 ? <>

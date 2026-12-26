@@ -4,13 +4,13 @@ import { L } from "../prefs.js";
 import { useApp, Spinner } from "../ctx.jsx";
 import { HOLD_MS, PRICE_ILS, WEEKS } from "./config.js";
 import { at, dayFull, dayLetter, dayMonth, dayNumber, dayShort, endedSession, errText, freeSlots, loadChoice, nm, rpc, saveChoice } from "./api.js";
-import { CloseButton, Dial, HeldFor, LoadError, Name, Rings, Sheet, useCountdown, WaLink, What, When } from "./ui.jsx";
+import { CloseButton, Dial, HeadRings, HeldFor, LoadError, Name, Sheet, useCountdown, WaLink, What, When } from "./ui.jsx";
 
 const offers = (s, typeId) => !typeId || s.treatments.some((t) => t.id === typeId);
 const unique = (pairs) => [...new Map(pairs).values()].sort((a, b) => nm(a.name).localeCompare(nm(b.name)));
 
 // Choosing a time: for a new treatment, or (moving) a new time for one that is already paid.
-export default function Booking({ moving, bookedWeeks, hasNext, version, profile, onChanged, onStop, onMoved }) {
+export default function Booking({ moving, bookedWeeks, version, profile, onChanged, onStop, onMoved }) {
   const { notify } = useApp();
   const thisWeek = weekStartKey(), lastWeek = addDays(thisWeek, 7 * (WEEKS - 1));
   const [slots, setSlots] = useState(null);         // every free time, all weeks
@@ -71,17 +71,13 @@ export default function Booking({ moving, bookedWeeks, hasNext, version, profile
   const release = () => { supabase.rpc("release_hold", { p_slot_id: pick.slot.slot_id }).then(() => {}); setPick(null); };
   const failedPick = (e) => { if (endedSession(e)) return; setPick(null); notify(errText(e)); load(); onChanged(); };
 
-  const title = moving ? L("בחירת מועד חדש", "Choose a new time")
-    : w === addDays(thisWeek, 7) ? L("קביעה לשבוע הבא", "Book for next week") : L("קביעת טיפול נוסף", "Book another treatment");
-
   return (
-    <section className="booking" aria-label={hasNext || moving ? undefined : L("קביעת טיפול", "Book a treatment")}>
-      {moving && <div className="moving-head">
-        <h1>{title}</h1>
+    <section className="booking" aria-label={moving ? undefined : L("קביעת טיפול", "Book a treatment")}>
+      {moving && <div className="moving-head"><HeadRings />
+        <h1>{L("בחירת מועד חדש", "Choose a new time")}</h1>
         <p>{L("במקום", "Instead of")} <When b={moving} />. {L("התשלום עובר למועד החדש.", "Your payment moves to the new time.")}</p>
         <button type="button" className="btn btn-line" onClick={onStop}>{L("להשאיר את המועד הקיים", "Keep the current time")}</button>
       </div>}
-      {hasNext && <h2 className="book-title">{title}</h2>}
 
       {failed && !slots ? <LoadError onRetry={() => { setFailed(false); load(); }}>{L("השעות הפנויות לא נטענו.", "The free times could not be loaded.")}</LoadError>
         : !view ? <div className="center small"><Spinner /></div> : <>
@@ -104,7 +100,6 @@ export default function Booking({ moving, bookedWeeks, hasNext, version, profile
               onClear={() => choose(moving ? { therapist: null } : { type: null, therapist: null })} />
           : <>
             <div className="days" role="group" aria-label={L("בחירת יום", "Choose a day")}>
-              <span className="days-rings" style={{ "--i": days.indexOf(shown) }}><Rings k={shown} /></span>
               {days.map((k) => {
                 const n = byDay(k).length;
                 return <button key={k} type="button" className="day tn" disabled={!n} aria-pressed={n ? k === shown : undefined} onClick={() => setDay(k)}>
