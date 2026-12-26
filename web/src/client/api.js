@@ -105,6 +105,7 @@ export const at = (dayKey) => `${dayKey}T12:00:00Z`;
 export const dayLetter = (d) => f({ weekday: isEn() ? "short" : "narrow" }, d);                 // ב׳ | Mon
 export const dayNumber = (d) => f({ day: "numeric" }, d);
 export const dayMonth = (d) => (isEn() ? f({ day: "numeric", month: "short" }, d) : f({ day: "numeric", month: "numeric" }, d));   // 28.12 | 28 Dec
+export const monthYear = (d) => f({ month: "long", year: "numeric" }, d);                           // ינואר 2027
 export const dayFull = (d) => f({ weekday: "long", day: "numeric", month: "long" }, d);         // יום שני, 28 בדצמבר
 export const dayShort = (d) => `${f({ weekday: "long" }, d)}, ${dayMonth(d)}`;                    // יום שני, 28.12
 

@@ -74,6 +74,17 @@ export function addDays(key, n) {
   return dt.toISOString().slice(0, 10);
 }
 
+// Treatments take place on one day of the week. To change it, change the number: 0 = Sunday … 4 = Thursday
+export const TREATMENT_DAY = 4;
+export const isTreatmentDay = (key) => new Date(key + "T12:00:00Z").getUTCDay() === TREATMENT_DAY;
+export const shiftMonth = (month, n) => { const [y, m] = month.split("-").map(Number); return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); };
+// "YYYY-MM" -> the treatment days in it, as "YYYY-MM-DD"
+export function treatmentDays(month) {
+  const out = [];
+  for (let k = month + "-01"; k.startsWith(month); k = addDays(k, 1)) if (isTreatmentDay(k)) out.push(k);
+  return out;
+}
+
 export const daysUntil = (d) => {
   const a = new Date(localKey(new Date()) + "T00:00:00Z");
   const b = new Date(localKey(d) + "T00:00:00Z");

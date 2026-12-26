@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase, fmtTime, fmtDate, fmtFull, fmtDateShort, localKey, addDays, israelToDate, phoneDisplay, waLink,
-  errText, sendConfirmation, sendCancelAlert, weekStartKey } from "../lib.js";
+  errText, sendConfirmation, sendCancelAlert, fmtWeekday, isTreatmentDay, shiftMonth, treatmentDays, TREATMENT_DAY, weekStartKey } from "../lib.js";
 import { useApp, TopBar, Modal, Spinner, useTitle } from "../ctx.jsx";
 import Schedule from "./Schedule.jsx";
 
@@ -235,15 +235,13 @@ function WhatsApp({ phone, name, when }) {
 }
 
 // ------------------------------------------------------------------ calendar
-const WEEKDAYS = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
 
 function CalendarTab() {
   const today = localKey(new Date());
-  const [month, setMonth] = useState(today.slice(0, 7));
-  const [selected, setSelected] = useState(today);
-  const gridStart = weekStartKey(new Date(month + "-01T12:00:00Z"));
-  const gridEnd = addDays(gridStart, 42);
-  const [rows, , setRows] = useBookings(gridStart, gridEnd);
+  const nearest = isTreatmentDay(today) ? today : [0, 7].map((n) => addDays(weekStartKey(), n + TREATMENT_DAY)).find((k) => k > today);
+  const [month, setMonth] = useState(nearest.slice(0, 7));
+  const [selected, setSelected] = useState(nearest);
+  const [rows, , setRows] = useBookings(month + "-01", shiftMonth(month, 1) + "-01");
 
   const byDay = useMemo(() => {
     const m = {};
@@ -261,11 +259,9 @@ function CalendarTab() {
       rate: att + ns ? Math.round((att / (att + ns)) * 100) : null };
   }, [rows, month]);
 
-  const shiftMonth = (n) => {
-    const [y, m] = month.split("-").map(Number);
-    const d = new Date(Date.UTC(y, m - 1 + n, 1));
-    setMonth(d.toISOString().slice(0, 7));
-  };
+  // the treatment days of the month, and any other day that has an appointment, so that none is ever hidden
+  const days = [...new Set([...treatmentDays(month), ...Object.keys(byDay).filter((k) => k.startsWith(month))])].sort();
+  const go = (to) => { const list = treatmentDays(to); setMonth(to); setSelected(list.find((k) => k >= today) ?? list[0]); };
   const monthName = new Intl.DateTimeFormat("he-IL", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(month + "-01T12:00:00Z"));
   const updateRow = (id, v) => setRows((rs) => rs.map((r) => (r.booking_id === id ? { ...r, attendance: v } : r)));
   const dayRows = byDay[selected] ?? [];
@@ -282,27 +278,26 @@ function CalendarTab() {
 
       <section className="card">
         <div className="card-head">
-          <h2 aria-live="polite">{monthName}</h2>
+          <h2 aria-live="polite">ימי חמישי, {monthName}</h2>
           <div className="week-nav">
-            <button className="btn btn-ghost btn-sm" aria-label="חודש קודם" onClick={() => shiftMonth(-1)}>→</button>
-            <button className="btn btn-ghost btn-sm" onClick={() => { setMonth(today.slice(0, 7)); setSelected(today); }}>היום</button>
-            <button className="btn btn-ghost btn-sm" aria-label="חודש הבא" onClick={() => shiftMonth(1)}>←</button>
+            <button className="btn btn-ghost btn-sm" aria-label="חודש קודם" onClick={() => go(shiftMonth(month, -1))}>→</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => { setMonth(nearest.slice(0, 7)); setSelected(nearest); }}>הקרוב</button>
+            <button className="btn btn-ghost btn-sm" aria-label="חודש הבא" onClick={() => go(shiftMonth(month, 1))}>←</button>
           </div>
         </div>
-        <div className="cal-head" aria-hidden="true">{WEEKDAYS.map((d) => <div key={d}>{d}</div>)}</div>
-        <div className="cal">
-          {Array.from({ length: 42 }, (_, i) => addDays(gridStart, i)).map((key) => {
+        <div className="cal" style={{ "--cols": days.length }}>
+          {days.map((key) => {
             const evs = byDay[key] ?? [];
-            const cls = ["cal-cell", key.slice(0, 7) !== month && "out", key === today && "today", key === selected && "sel"].filter(Boolean).join(" ");
+            const cls = ["cal-cell", key === today && "today", key === selected && "sel"].filter(Boolean).join(" ");
             return (
               <button key={key} className={cls} onClick={() => setSelected(key)}
                 aria-pressed={key === selected} aria-current={key === today ? "date" : undefined}>
-                <span className="cal-num tnum">{fmtDate(key + "T12:00:00Z").split(" ")[0]}<span className="sr-only"> {fmtDate(key + "T12:00:00Z").split(" ").slice(1).join(" ")}, {evs.length === 1 ? "פגישה אחת" : evs.length ? `${evs.length} פגישות` : "אין פגישות"}</span></span>
+                <span className="cal-num tnum">{fmtDate(key + "T12:00:00Z").split(" ")[0]}{!isTreatmentDay(key) && <small>{fmtWeekday(key + "T12:00:00Z")}</small>}<span className="sr-only"> {fmtDate(key + "T12:00:00Z").split(" ").slice(1).join(" ")}, {evs.length === 1 ? "פגישה אחת" : evs.length ? `${evs.length} פגישות` : "אין פגישות"}</span></span>
                 {evs.length > 0 && <span className="dot-count tnum" aria-hidden="true">{evs.length}</span>}
-                {evs.slice(0, 3).map((r) => (
+                {evs.slice(0, 8).map((r) => (
                   <span key={r.booking_id} className={`ev ${r.status === "confirmed" ? r.attendance : "unpaid"}`}>{fmtTime(r.starts_at)} {r.first_name}</span>
                 ))}
-                {evs.length > 3 && <span className="ev-more">+{evs.length - 3} נוספות</span>}
+                {evs.length > 8 && <span className="ev-more">+{evs.length - 8} נוספות</span>}
               </button>
             );
           })}

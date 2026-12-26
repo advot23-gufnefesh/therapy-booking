@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { addDays, fmtTime, israelToDate, localKey, paymentLink, sendConfirmation, supabase, weekStartKey } from "../lib.js";
+import { addDays, fmtTime, israelToDate, isTreatmentDay, localKey, paymentLink, sendConfirmation, shiftMonth, supabase, treatmentDays, TREATMENT_DAY, weekStartKey } from "../lib.js";
 import { L } from "../prefs.js";
 import { useApp, Spinner } from "../ctx.jsx";
 import { HOLD_MS, PRICE_ILS, WEEKS } from "./config.js";
-import { at, dayFull, dayLetter, dayMonth, dayNumber, dayShort, endedSession, errText, freeSlots, hebDate, hebDay, loadChoice, nm, rpc, saveChoice } from "./api.js";
+import { at, dayFull, dayNumber, dayShort, endedSession, errText, freeSlots, hebDate, hebDay, loadChoice, monthYear, nm, rpc, saveChoice } from "./api.js";
 import { CloseButton, Dial, HeadRings, HeldFor, LoadError, Name, Sheet, useCountdown, WaLink, What, When } from "./ui.jsx";
 
 const offers = (s, typeId) => !typeId || s.treatments.some((t) => t.id === typeId);
@@ -12,18 +12,18 @@ const unique = (pairs) => [...new Map(pairs).values()].sort((a, b) => nm(a.name)
 // Choosing a time: for a new treatment, or (moving) a new time for one that is already paid.
 export default function Booking({ moving, bookedWeeks, version, profile, onChanged, onStop, onMoved }) {
   const { notify } = useApp();
-  const thisWeek = weekStartKey(), lastWeek = addDays(thisWeek, 7 * (WEEKS - 1));
+  const today = localKey(new Date()), lastDay = addDays(weekStartKey(), 7 * (WEEKS - 1) + TREATMENT_DAY);   // the last day that can be booked
   const [slots, setSlots] = useState(null);         // every free time, all weeks
   const [failed, setFailed] = useState(false);
   const [choice, setChoice] = useState(loadChoice); // { type: {id, name}, therapist: {id, name} }, kept on this device
-  const [week, setWeek] = useState(null);           // null = the first week that fits
+  const [month, setMonth] = useState(null);         // "YYYY-MM"; null = the first month with a free day
   const [day, setDay] = useState(null);
   const [picking, setPicking] = useState(null);     // the slot that is being reserved right now
   const [pick, setPick] = useState(null);           // { slot, until }
 
   const load = useCallback(async () => {
     try {
-      setSlots(await freeSlots(new Date(), israelToDate(addDays(weekStartKey(), 7 * WEEKS), "00:00")));
+      setSlots((await freeSlots(new Date(), israelToDate(addDays(weekStartKey(), 7 * WEEKS), "00:00"))).filter((s) => isTreatmentDay(localKey(s.starts_at))));
       setFailed(false);
     } catch (e) { if (!endedSession(e)) setFailed(true); }
   }, []);
@@ -32,7 +32,7 @@ export default function Booking({ moving, bookedWeeks, version, profile, onChang
   // a treatment that is being moved keeps its type; the saved type is for new ones
   const type = moving ? (moving.treatment_type_id ? { id: moving.treatment_type_id, name: moving.treatment_name } : null) : choice.type;
   const therapist = choice.therapist;
-  const choose = (change) => { const c = { ...choice, ...change }; setChoice(c); if (!moving) saveChoice(c); };   // the week and the day stay, to compare what is open
+  const choose = (change) => { const c = { ...choice, ...change }; setChoice(c); if (!moving) saveChoice(c); };   // the month and the day stay, to compare what is open
 
   const view = useMemo(() => {
     if (!slots) return null;
@@ -46,22 +46,13 @@ export default function Booking({ moving, bookedWeeks, version, profile, onChang
     return { open: open.filter((s) => !bookedWeeks.includes(weekStartKey(s.starts_at))), fit: fit.filter((s) => !bookedWeeks.includes(weekStartKey(s.starts_at))), types, therapists };
   }, [slots, type?.id, therapist?.id, moving, bookedWeeks]);
 
-  // where to start: this week, or the next one that has no treatment yet. When the week is ending with nothing left in it, the next.
-  const firstWeek = useMemo(() => {
-    const free = Array.from({ length: WEEKS }, (_, i) => addDays(thisWeek, 7 * i)).filter((w) => !bookedWeeks.includes(w));
-    const ending = new Date(at(localKey(new Date()))).getUTCDay() >= 5;
-    if (ending && free[0] === thisWeek && free[1] && view && !view.open.some((s) => weekStartKey(s.starts_at) === thisWeek)) return free[1];
-    return free[0] ?? lastWeek;
-  }, [thisWeek, lastWeek, bookedWeeks, view]);
-  const w = week ?? firstWeek;
-  const goWeek = (to, toDay = null) => { setWeek(to); setDay(toDay); };
-
-  const days = Array.from({ length: 7 }, (_, i) => addDays(w, i));
-  const inWeek = (view?.fit ?? []).filter((s) => weekStartKey(s.starts_at) === w);
-  const byDay = (k) => inWeek.filter((s) => localKey(s.starts_at) === k);
-  const shown = day && byDay(day).length ? day : days.find((k) => byDay(k).length);
-  const booked = bookedWeeks.includes(w);
-  const range = `${dayMonth(at(w))} ${L("עד", "to")} ${dayMonth(at(days[6]))}`;
+  const taken = (k) => bookedWeeks.includes(weekStartKey(at(k)));   // one treatment a week, so one for each treatment day
+  const first = view && (view.open[0] ? localKey(view.open[0].starts_at) : today);
+  const m = month ?? (first ?? today).slice(0, 7);
+  const goMonth = (to, toDay = null) => { setMonth(to); setDay(toDay); };
+  const days = treatmentDays(m);
+  const byDay = (k) => (view?.fit ?? []).filter((s) => localKey(s.starts_at) === k);
+  const shown = day && days.includes(day) && byDay(day).length ? day : days.find((k) => byDay(k).length);
 
   const reserve = async (slot) => {
     if (picking) return;
@@ -91,23 +82,25 @@ export default function Booking({ moving, bookedWeeks, version, profile, onChang
         </div>
 
         <div className="week">
-          <WeekArrow label={L("לשבוע הקודם", "Previous week")} disabled={w <= thisWeek} onClick={() => goWeek(addDays(w, -7))} />
-          <h2 className="tn" aria-live="polite">{range}</h2>
-          <WeekArrow next label={L("לשבוע הבא", "Next week")} disabled={w >= lastWeek} onClick={() => goWeek(addDays(w, 7))} />
+          <WeekArrow label={L("לחודש הקודם", "Previous month")} disabled={m <= today.slice(0, 7)} onClick={() => goMonth(shiftMonth(m, -1))} />
+          <h2 aria-live="polite">{monthYear(at(days[0]))}<small>{L("ימי חמישי", "Thursdays")}</small></h2>
+          <WeekArrow next label={L("לחודש הבא", "Next month")} disabled={m >= lastDay.slice(0, 7)} onClick={() => goMonth(shiftMonth(m, 1))} />
         </div>
 
-        {booked ? <Note action={L("לשבוע הפנוי הבא", "Next free week")} onAction={nextFree(w, bookedWeeks, lastWeek) && (() => goWeek(nextFree(w, bookedWeeks, lastWeek)))}>
-            {L("כבר נקבע לך טיפול לשבוע הזה. אפשר לקבוע טיפול אחד בכל שבוע.", "You already have a treatment this week. You can book one each week.")}</Note>
-          : !inWeek.length ? <NoTimes view={view} week={w} thisWeek={thisWeek} moving={moving} onJump={(s) => goWeek(weekStartKey(s.starts_at), localKey(s.starts_at))}
+        <div className="days" role="group" aria-label={L("בחירת יום חמישי", "Choose a Thursday")}>
+          {days.map((k) => {
+            const n = byDay(k).length, mine = k >= today && taken(k);
+            return <button key={k} type="button" className={`day tn${mine ? " taken" : ""}`} disabled={!n} aria-pressed={n ? k === shown : undefined} onClick={() => setDay(k)}>
+              <b>{dayNumber(at(k))}<small aria-hidden="true">{hebDay(at(k))}</small></b>
+              {mine && <i className="dot" aria-hidden="true" />}
+              <span className="sr-only">, {dayFull(at(k))}, {hebDate(at(k))}{mine ? L(", כבר נקבע לך טיפול", ", you have a treatment") : n ? "" : L(", אין שעות פנויות", ", no free times")}</span></button>;
+          })}
+        </div>
+        {days.some((k) => k >= today && taken(k)) && <p className="dot-key" aria-hidden="true"><i className="dot" />{L("כבר נקבע לך טיפול", "You have a treatment")}</p>}
+
+        {!shown ? <NoTimes view={view} month={m} moving={moving} mine={days.some((k) => k >= today && taken(k))} onJump={(s) => goMonth(localKey(s.starts_at).slice(0, 7), localKey(s.starts_at))}
               onClear={() => choose(moving ? { therapist: null } : { type: null, therapist: null })} />
           : <>
-            <div className="days" role="group" aria-label={L("בחירת יום", "Choose a day")}>
-              {days.map((k) => {
-                const n = byDay(k).length;
-                return <button key={k} type="button" className="day tn" disabled={!n} aria-pressed={n ? k === shown : undefined} onClick={() => setDay(k)}>
-                  <span>{dayLetter(at(k))}</span><b>{dayNumber(at(k))}<small aria-hidden="true">{hebDay(at(k))}</small></b><span className="sr-only">, {dayFull(at(k))}, {hebDate(at(k))}{n ? "" : L(", אין שעות פנויות", ", no free times")}</span></button>;
-              })}
-            </div>
             <h3 aria-live="polite">{dayFull(at(shown))} <span className="heb">· {hebDate(at(shown), true)}</span></h3>
             <div className="slots">
               {byDay(shown).map((s) => (
@@ -131,7 +124,6 @@ const WeekArrow = ({ next, label, ...p }) => (
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={next ? "M9 5l7 7-7 7" : "M15 5l-7 7 7 7"} /></svg>
   </button>
 );
-const nextFree = (w, taken, last) => { for (let k = addDays(w, 7); k <= last; k = addDays(k, 7)) if (!taken.includes(k)) return k; return null; };
 
 const pure = (t) => t && { id: t.id, name: t.name };
 
@@ -155,13 +147,14 @@ const Note = ({ children, action, onAction, second }) => (
     {onAction && <button type="button" className="btn btn-line" onClick={onAction}>{action}</button>}{second}</div>
 );
 
-// why this week is empty, and the shortest way on
-function NoTimes({ view, week, thisWeek, moving, onJump, onClear }) {
+// why this month has nothing to choose, and the shortest way on
+function NoTimes({ view, month, moving, mine, onJump, onClear }) {
   const clear = <button type="button" className="btn btn-line" onClick={onClear}>{moving ? L("הצגת כל המטפלים", "Show all therapists") : L("הצגת כל השעות", "Show all times")}</button>;
+  const of = (s) => localKey(s.starts_at).slice(0, 7);
   if (!view.open.length) return <Note>{L("כרגע אין שעות פנויות. אפשר לכתוב לנו ב", "There are no free times right now. You can message us on ")}<WaLink>{L("וואטסאפ", "WhatsApp")}</WaLink>.</Note>;
-  const here = week === thisWeek ? L("השבוע", "this week") : L("בשבוע הזה", "in this week");
-  const filtered = view.open.some((s) => weekStartKey(s.starts_at) === week);
-  const near = view.fit.find((s) => weekStartKey(s.starts_at) > week) ?? view.fit[0];
+  const here = mine ? L("נוספות בחודש הזה", "left this month") : L("בחודש הזה", "this month");
+  const filtered = view.open.some((s) => of(s) === month);
+  const near = view.fit.find((s) => of(s) > month) ?? view.fit[0];
   if (!near) return <Note second={clear}>{L("אין שעות פנויות לפי הבחירה שלך.", "There are no free times for your choice.")}</Note>;
   const label = `${dayShort(near.starts_at)}, ${fmtTime(near.starts_at)}`;
   return <Note action={L("מעבר לשעה הזו", "Go to this time")} onAction={() => onJump(near)} second={filtered && clear}>

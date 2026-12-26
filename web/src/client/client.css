@@ -188,18 +188,24 @@ main:focus, .modal:focus, .alert:focus { outline: none; }
 .chip[aria-pressed="true"] { background: var(--deep); color: var(--on-deep); box-shadow: none; }
 .chip.off { background: none; box-shadow: inset 0 0 0 1.5px var(--hair); color: var(--off); font-weight: 400; }
 .week { position: relative; z-index: 1; display: flex; justify-content: center; align-items: center; gap: 12px; margin: 16px 0 8px; }
-.week h2 { min-width: 132px; font-size: 19px; text-align: center; white-space: nowrap; }
-.week-arrow { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--surface); color: var(--deep); transition: transform .14s var(--ease-out), background-color .15s ease; }
+.week h2 { min-width: 132px; line-height: 1.25; font-size: 19px; text-align: center; white-space: nowrap; }
+.week h2 small { display: block; font-size: 15px; font-weight: 400; color: var(--ink-2); }
+.week-arrow { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--surface); color: var(--deep); transition: transform .14s var(--ease-out), background-color .15s ease; }
 .week-arrow:disabled { background: none; opacity: .35; }
 [dir="rtl"] .week-arrow svg { transform: scaleX(-1); }
-.days { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: 4px 0 20px; }
+.days { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 88px); justify-content: center; margin: 4px auto 20px; }
 .day small { display: block; margin-top: 1px; font-size: 12px; font-weight: 600; line-height: 1; }
 .day:disabled small { font-weight: 400; }
-.day { position: relative; min-height: 76px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 15px; line-height: 1.2; }
-.day b { width: min(50px, 100%); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; align-content: center; font-size: 19px; line-height: 1; font-weight: 700; background: var(--surface); transition: background-color .15s ease; }
+.day { position: relative; min-height: 84px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 6px; gap: 4px; font-size: 14px; line-height: 1.2; }
+.day b { width: min(56px, 100%); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; align-content: center; font-size: 19px; line-height: 1; font-weight: 700; transition: background-color .15s ease; }
 .day[aria-pressed="true"] b { background: var(--drop); color: #fff; }
 .day:disabled { color: var(--off); }
-.day:disabled b { font-weight: 400; background: none; }
+.day:disabled b { font-weight: 400; }
+.day.taken, .day.taken small { color: var(--ink-2); }
+.day.taken b { font-weight: 600; }
+.dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--drop); }
+.day .dot { margin-top: -4px; }
+.dot-key { display: flex; justify-content: center; align-items: center; gap: 8px; margin: -12px 0 16px; font-size: 15px; color: var(--ink-2); }
 .booking h3 { position: relative; }
 .slots { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 12px; margin-top: 12px; }
 .slot { min-height: 76px; min-width: 0; padding: 6px 16px; border-radius: 38px; background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--line); display: flex; flex-direction: column; justify-content: center; align-items: center; line-height: 1.2; transition: transform .14s var(--ease-out), background-color .15s ease; }
@@ -342,7 +348,7 @@ main:focus, .modal:focus, .alert:focus { outline: none; }
   .logo img { height: 60px; }
   .dash { padding-top: 16px; }
   .book-head, .moving .booking { max-width: 760px; margin: 0 auto; }
-  .days { margin: 12px 0 32px; }
+  .days { margin: 12px auto 32px; }
   .slots { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
   .auth-main { grid-template-columns: 1.1fr minmax(0, 440px); gap: 48px; max-width: 1120px; align-items: center; padding-top: 24px; }
   .auth-hello { align-self: start; padding-top: 9vh; }

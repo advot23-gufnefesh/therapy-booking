@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { supabase, fmtTime, fmtWeekday, fmtDateShort, localKey, addDays, israelToDate, weekStartKey, errText, therapistWord } from "../lib.js";
+import { supabase, fmtTime, fmtWeekday, fmtDateShort, localKey, addDays, israelToDate, shiftMonth, treatmentDays, errText, therapistWord } from "../lib.js";
 import { useApp, Spinner } from "../ctx.jsx";
 
-const DAY_NAMES = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
 
 export default function Schedule() {
   const { notify } = useApp();
@@ -147,9 +146,13 @@ export default function Schedule() {
 
 function SlotsEditor({ therapists }) {
   const { notify } = useApp();
-  const [week, setWeek] = useState(() => addDays(weekStartKey(), 7));
+  const today = localKey(new Date());
+  const [month, setMonth] = useState(() => (treatmentDays(today.slice(0, 7)).some((k) => k > today) ? today.slice(0, 7) : shiftMonth(today.slice(0, 7), 1)));
+  const open = treatmentDays(month).filter((k) => k >= today);   // days that can still get hours
+  const source = treatmentDays(shiftMonth(month, -1)).at(-1);    // the last treatment day before this month
   const [therapist, setTherapist] = useState("");
-  const [days, setDays] = useState([0, 1, 2, 3, 4]);
+  const [off, setOff] = useState([]);                            // days that were unticked
+  const days = open.filter((k) => !off.includes(k)), picked = days.join();
   const [from, setFrom] = useState("09:00");
   const [to, setTo] = useState("17:00");
   const [len, setLen] = useState(50);
@@ -163,11 +166,11 @@ function SlotsEditor({ therapists }) {
     if (!therapist) { setSlots([]); return; }
     const { data } = await supabase.from("slots").select("id, starts_at, ends_at, bookings(id)")
       .eq("therapist_id", therapist)
-      .gte("starts_at", israelToDate(week, "00:00").toISOString())
-      .lt("starts_at", israelToDate(addDays(week, 7), "00:00").toISOString())
+      .gte("starts_at", israelToDate(month + "-01", "00:00").toISOString())
+      .lt("starts_at", israelToDate(shiftMonth(month, 1) + "-01", "00:00").toISOString())
       .order("starts_at");
     setSlots(data ?? []);
-  }, [therapist, week]);
+  }, [therapist, month]);
   useEffect(() => { loadSlots(); }, [loadSlots]);
 
   const preview = useMemo(() => {
@@ -175,8 +178,7 @@ function SlotsEditor({ therapists }) {
     const [fh, fm] = from.split(":").map(Number), [th, tm] = to.split(":").map(Number);
     const start = fh * 60 + fm, end = th * 60 + tm, step = Number(len) + Number(gap);
     if (!(len > 0) || step <= 0) return out;
-    for (const d of days) {
-      const key = addDays(week, d);
+    for (const key of days) {
       for (let m = start; m + Number(len) <= end; m += step) {
         const hh = String(Math.floor(m / 60)).padStart(2, "0"), mm = String(m % 60).padStart(2, "0");
         const dt = israelToDate(key, `${hh}:${mm}`);
@@ -184,7 +186,7 @@ function SlotsEditor({ therapists }) {
       }
     }
     return out;
-  }, [week, days, from, to, len, gap]);
+  }, [picked, from, to, len, gap]);
 
   const create = async () => {
     if (!therapist || preview.length === 0) return;
@@ -197,18 +199,17 @@ function SlotsEditor({ therapists }) {
     loadSlots();
   };
 
-  const copyPrevWeek = async () => {
+  const copyLast = async () => {
     setBusy(true);
-    const prev = addDays(week, -7);
     const { data } = await supabase.from("slots").select("starts_at, ends_at").eq("therapist_id", therapist)
-      .gte("starts_at", israelToDate(prev, "00:00").toISOString()).lt("starts_at", israelToDate(week, "00:00").toISOString());
+      .gte("starts_at", israelToDate(source, "00:00").toISOString()).lt("starts_at", israelToDate(addDays(source, 1), "00:00").toISOString());
     const groups = {};
     (data ?? []).forEach((s) => {
       const mins = Math.round((new Date(s.ends_at) - new Date(s.starts_at)) / 60000);
-      const key = localKey(s.starts_at);
-      const hm = fmtTime(s.starts_at);
-      const target = israelToDate(addDays(key, 7), hm);
-      if (target > new Date()) (groups[mins] ??= []).push(target.toISOString());
+      for (const key of days) {
+        const target = israelToDate(key, fmtTime(s.starts_at));
+        if (target > new Date()) (groups[mins] ??= []).push(target.toISOString());
+      }
     });
     let added = 0;
     for (const [mins, starts] of Object.entries(groups)) {
@@ -216,7 +217,7 @@ function SlotsEditor({ therapists }) {
       added += n ?? 0;
     }
     setBusy(false);
-    notify(added ? `הועתקו ${added} שעות מהשבוע הקודם` : "לא נמצאו שעות להעתקה");
+    notify(added ? `נוספו ${added} שעות, לפי יום חמישי ${fmtDateShort(source + "T12:00:00Z")}` : "לא נמצאו שעות להעתקה");
     loadSlots();
   };
 
@@ -233,6 +234,8 @@ function SlotsEditor({ therapists }) {
     return Object.entries(m);
   }, [slots]);
 
+  const monthName = new Intl.DateTimeFormat("he-IL", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(month + "-01T12:00:00Z"));
+
   if (!therapists.length) {
     return <section className="card"><h2>שעות פנויות</h2><div className="empty">הוסיפו מטפל/ת כדי להגדיר שעות.</div></section>;
   }
@@ -242,9 +245,9 @@ function SlotsEditor({ therapists }) {
       <div className="card-head">
         <h2>שעות פנויות</h2>
         <div className="week-nav">
-          <button className="btn btn-ghost btn-sm" aria-label="שבוע קודם" onClick={() => setWeek(addDays(week, -7))}>→</button>
-          <span className="week-label tnum" aria-live="polite">{fmtDateShort(week + "T12:00:00Z")} – {fmtDateShort(addDays(week, 6) + "T12:00:00Z")}</span>
-          <button className="btn btn-ghost btn-sm" aria-label="שבוע הבא" onClick={() => setWeek(addDays(week, 7))}>←</button>
+          <button className="btn btn-ghost btn-sm" aria-label="חודש קודם" onClick={() => setMonth(shiftMonth(month, -1))}>→</button>
+          <span className="week-label tnum" aria-live="polite">{monthName}</span>
+          <button className="btn btn-ghost btn-sm" aria-label="חודש הבא" onClick={() => setMonth(shiftMonth(month, 1))}>←</button>
         </div>
       </div>
 
@@ -253,12 +256,13 @@ function SlotsEditor({ therapists }) {
           {therapists.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select></div>
 
-      <div className="field"><span className="label" id="days-l">ימים</span>
+      <div className="field"><span className="label" id="days-l">ימי חמישי</span>
         <div className="weekday-picks" role="group" aria-labelledby="days-l">
-          {DAY_NAMES.map((n, i) => (
-            <label key={i}><input type="checkbox" checked={days.includes(i)}
-              onChange={(e) => setDays(e.target.checked ? [...days, i].sort() : days.filter((d) => d !== i))} />{n}</label>
+          {open.map((k) => (
+            <label key={k} className="tnum"><input type="checkbox" checked={!off.includes(k)}
+              onChange={(e) => setOff(e.target.checked ? off.filter((x) => x !== k) : [...off, k])} />{fmtDateShort(k + "T12:00:00Z")}</label>
           ))}
+          {!open.length && <span className="muted small">החודש הזה כבר עבר.</span>}
         </div></div>
 
       <div className="row-2">
@@ -270,11 +274,11 @@ function SlotsEditor({ therapists }) {
 
       <div className="inline-actions" style={{ marginBottom: 20 }}>
         <button className="btn" onClick={create} disabled={busy || !preview.length}>הוספת {preview.length} שעות</button>
-        <button className="btn btn-ghost" onClick={copyPrevWeek} disabled={busy}>העתקה מהשבוע הקודם</button>
+        <button className="btn btn-ghost" onClick={copyLast} disabled={busy || !days.length}>העתקת השעות של {fmtDateShort(source + "T12:00:00Z")}</button>
       </div>
 
       {slots === null ? <div className="empty"><Spinner /></div>
-        : byDay.length === 0 ? <div className="empty">אין שעות מוגדרות לשבוע הזה.</div>
+        : byDay.length === 0 ? <div className="empty">אין שעות מוגדרות לחודש הזה.</div>
         : <div className="days">
             {byDay.map(([key, list]) => (
               <div className="day" key={key}>
